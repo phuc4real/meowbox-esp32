@@ -54,10 +54,15 @@ volume and switches the four themes every 26 s; build with `UI_SWIPE_BENCH 1` fi
 | 24 rows, 40 MHz (before) | 23.8 | 22.8 | 24.4 | 22.4 |
 | 24 rows, 80 MHz | 27.8 | 24.7 | 27.4 | 23.3 |
 | 48 rows, 40 MHz | 28.6-29.4 | 29.5 | 32.3 | 27.1-27.8 |
-| **48 rows, 80 MHz** (kept) | **37.0** | **30.3** | **35.7** | **33.3** |
+| 48 rows, 80 MHz | 37.0 | 30.3 | 35.7 | 33.3 |
+| **48 rows, 80 MHz, at most one frame per 30 ms** (kept) | **34.5** | **30.3** | **33.3** | **32.2** |
 
 Only both together reach 30 FPS in every theme: half as many chunks per frame (fewer draw events, fewer per-chunk
 fills for the grid and scanlines) and half the transfer time. The 80 MHz clock was checked by eye on the panel (no
 noise, stripes or shifted pixels while swiping in all themes): a screenshot cannot show it, it reads LVGL's buffer.
 The two 48-row buffers take 28 KB more internal RAM: the heavy soak's lowest free is ~50 KB.
 These runs had 4-7 underruns each (weak Wi-Fi), the same in every configuration.
+
+`CONFIG_LV_DEF_REFR_PERIOD` went from 20 to 30 ms: 30 FPS is enough, and the themes that drew 36-37 FPS now stop at
+~33 and leave the CPU to the rest. It is a minimum time between frames, not a fixed pace (a slow frame still delays
+the next one), so 33 ms would have put the median under 30 in Cyberpunk.

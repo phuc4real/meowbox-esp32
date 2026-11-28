@@ -1,7 +1,7 @@
 # Swipe FPS while the radio plays
 
-Goal (backlog, 0.2.3): ≥ 25 FPS on a tile swipe with an MP3 stream playing. Ceiling ~35 FPS: a full frame is 142 KB
-over SPI at 40 MHz (~28 ms).
+Goal (backlog, 0.2.3): ≥ 25 FPS on a tile swipe with an MP3 stream playing; 30 FPS since 2026-11-28. A full frame is
+142 KB: ~28 ms over SPI at 40 MHz (ceiling ~35 FPS), ~14 ms at 80 MHz.
 
 ## How it is measured
 1. Set `UI_SWIPE_BENCH` to 1 (top of the bench block in `components/ui/ui.c`) and build. The speaker then swipes to the next tile every 2 s and logs
@@ -41,4 +41,23 @@ was 22.7-23.8 vs 24.4-25.0 both with and without it, so the shadows are not the 
 eco is the grid (≈ 40 small fills per chunk); the cat and the HUD corners did not show up in the per-tile numbers.
 
 Not changed: scanlines and the cat are still drawn during the animation (hiding them would pop on and off), draw
-buffers stay 296 × 24 px × 2 in internal RAM (no RAM margin for larger ones).
+buffers stay 296 × 24 px × 2 in internal RAM (no RAM margin for larger ones; changed 2026-11-28, below).
+
+## Results (2026-11-28, larger draw buffers and an 80 MHz LCD clock, median FPS, MP3 playing)
+
+Moving static buffers and task stacks to PSRAM (`docs/perf/results-0.3.1.md`) left room for larger draw buffers.
+Measured with `firmware/tools/swipe_bench.py` (the steps above, automated: it opens COM10, plays MANGORADIO at a low
+volume and switches the four themes every 26 s; build with `UI_SWIPE_BENCH 1` first), 12 swipes per theme:
+
+| Draw buffers, LCD clock | Swiss | Cyberpunk | Zen | Brutalism |
+|---|---|---|---|---|
+| 24 rows, 40 MHz (before) | 23.8 | 22.8 | 24.4 | 22.4 |
+| 24 rows, 80 MHz | 27.8 | 24.7 | 27.4 | 23.3 |
+| 48 rows, 40 MHz | 28.6-29.4 | 29.5 | 32.3 | 27.1-27.8 |
+| **48 rows, 80 MHz** (kept) | **37.0** | **30.3** | **35.7** | **33.3** |
+
+Only both together reach 30 FPS in every theme: half as many chunks per frame (fewer draw events, fewer per-chunk
+fills for the grid and scanlines) and half the transfer time. The 80 MHz clock was checked by eye on the panel (no
+noise, stripes or shifted pixels while swiping in all themes): a screenshot cannot show it, it reads LVGL's buffer.
+The two 48-row buffers take 28 KB more internal RAM: the heavy soak's lowest free is ~50 KB.
+These runs had 4-7 underruns each (weak Wi-Fi), the same in every configuration.

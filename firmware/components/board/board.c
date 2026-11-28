@@ -126,6 +126,9 @@ static esp_err_t init_lcd(void)
     esp_lcd_panel_invert_color(s_panel, OSTB_LCD_INVERT_COLOR);
     esp_lcd_panel_disp_on_off(s_panel, true);
 
+#ifndef BOARD_LVGL_ROWS
+#define BOARD_LVGL_ROWS 48 /* rows per draw buffer: two of 28 KB in internal DMA RAM; docs/perf/swipe-fps.md */
+#endif
     lvgl_port_cfg_t lcfg = ESP_LVGL_PORT_INIT_CONFIG();
     lcfg.task_priority = 4;
     lcfg.task_stack = 8192;
@@ -136,7 +139,7 @@ static esp_err_t init_lcd(void)
     const lvgl_port_display_cfg_t dcfg = {
         .io_handle = s_lcd_io,
         .panel_handle = s_panel,
-        .buffer_size = OSTB_LCD_WIDTH * 24,
+        .buffer_size = OSTB_LCD_WIDTH * BOARD_LVGL_ROWS,
         .double_buffer = true,
         .hres = OSTB_LCD_WIDTH,
         .vres = OSTB_LCD_HEIGHT,

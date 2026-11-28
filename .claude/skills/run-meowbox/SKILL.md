@@ -41,6 +41,8 @@ Whole-UI checks (all themes x tiles, day or `--night`, hidden area tinted) and m
 ```bash
 py -3.14 tools/ui_shots.py --host $MEOWBOX_HOST --out shots/            # writes shots/sheet.png + one PNG per tile
 py -3.14 firmware/tools/memwatch.py --host $MEOWBOX_HOST --every 5 --minutes 6 --out mem.csv
+py -3.14 firmware/tools/soak.py --host $MEOWBOX_HOST --minutes 12.5    # heavy load next to memwatch (docs/perf/results-0.3.1.md)
+py -3.14 firmware/tools/swipe_bench.py --host $MEOWBOX_HOST              # swipe FPS per theme; needs a UI_SWIPE_BENCH 1 build, reboots
 ```
 
 ## Run without the speaker

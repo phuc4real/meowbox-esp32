@@ -25,7 +25,7 @@ Machine-readable version: [`hw/ostb_xiaozhi_3st.h`](../hw/ostb_xiaozhi_3st.h).
 | LCD SPI host | SPI3 | DMA auto | FW, **HW ✔** |
 | LCD MOSI | **10** | | FW, **HW ✔** |
 | LCD SCLK | **9** | MISO / WP / HD not used | FW, **HW ✔** |
-| LCD CS | **14** | SPI mode 0, 40 MHz, 8-bit cmd / param | FW, **HW ✔** |
+| LCD CS | **14** | SPI mode 0, 80 MHz (the vendor firmware used 40), 8-bit cmd / param | FW, **HW ✔** |
 | LCD DC | **8** | | FW, **HW ✔** |
 | LCD RST | **18** | | FW, **HW ✔** |
 | LCD backlight | **13** | LEDC PWM 25 kHz, active high | FW, **HW ✔** |

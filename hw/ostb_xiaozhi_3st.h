@@ -46,7 +46,7 @@
 #define OSTB_LCD_CS              14
 #define OSTB_LCD_DC              8
 #define OSTB_LCD_RST             18
-#define OSTB_LCD_PCLK_HZ         40000000
+#define OSTB_LCD_PCLK_HZ         80000000 /* the vendor firmware used 40 MHz; 80 checked by eye 2026-11-28 */
 #define OSTB_LCD_SPI_MODE        0
 #define OSTB_LCD_BACKLIGHT       13      /* PWM, active high, 25 kHz */
 #define OSTB_LCD_BACKLIGHT_INVERT 0

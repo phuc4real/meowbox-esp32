@@ -144,7 +144,7 @@ PC screen, media keys, YouTube relay and spoken notifications: see [../pc-agent/
 | `components/fonts` | LVGL fonts with Vietnamese glyphs: base Be Vietnam Pro + 4 per theme (generated) |
 | `components/cat_sprites` | pixel-art cat (generated, see `tools/cat_sprites`) |
 | `web/` | web UI source, REST contract [`API.md`](web/API.md), mock server, tests |
-| `tools/` | asset generators (themes, fonts, sprites, ensō), `cat_voice/` (renders the UI sounds to WAV), `memwatch.py` (memory/CPU log), `release.py` |
+| `tools/` | asset generators (themes, fonts, sprites, ensō), `cat_voice/` (renders the UI sounds to WAV), `memwatch.py` (memory/CPU log), `soak.py` (heavy load for a soak run), `swipe_bench.py` (swipe FPS per theme), `release.py` |
 
 ## Partitions
 

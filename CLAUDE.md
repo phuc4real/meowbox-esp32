@@ -56,12 +56,12 @@ Commit the regenerated outputs together with their source.
 
 ## Firmware gotchas
 
-- Internal RAM: under the heaviest soak (0.2.4: five stations, screenshots, notifications through the mixer, theme
-  rebuilds; `docs/perf/results-0.2.4.md`) the lowest free is ~39.9 KB with one 36.3 KB dip, median 40.3 KB; ~48 KB
-  idle (~53 KB idle in 0.2.5 with the weather task's stack in PSRAM; the soak was not re-run). Keep it ≥ 40 KB, there is no margin.
-  Put big buffers and task stacks in PSRAM (never for a task that writes flash). After changes that allocate, run
-  `tools/memwatch.py` and look at the lowest `int_free`; `heap_min` in `/api/status` always shows ~7.8 KB from a short
-  dip during boot.
+- Internal RAM: under the heaviest soak (`tools/soak.py`: five stations, screenshots, notifications through the mixer,
+  theme rebuilds; `docs/perf/results-0.3.1.md`) the lowest free is ~50 KB, median ~50 KB, ~59 KB idle, with the
+  48-row draw buffers (56 KB) and most static buffers, the lwIP / Wi-Fi driver statics and several task stacks in PSRAM.
+  Keep it ≥ 40 KB. Put big buffers (`EXT_RAM_BSS_ATTR` for statics) and task stacks in PSRAM, never the stack of a task
+  that writes flash. After changes that allocate, run `tools/memwatch.py` and look at the lowest `int_free`;
+  `heap_min` in `/api/status` always shows ~7.8 KB from a short dip during boot.
 - When a hardware fact changes, update `hw/ostb_xiaozhi_3st.h` and `docs/pinmap.md` together.
 - Lunar calendar changes: verify with `components/lunar/tests/` (host build of `host_dump.c` vs `lunar_ref.py compare`).
 

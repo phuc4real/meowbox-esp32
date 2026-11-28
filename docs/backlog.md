@@ -9,24 +9,17 @@ live in [roadmap.md](roadmap.md).
   (a blocking `PermissionRequest` hook in the agent and a message back from the speaker). The tile only shows it now.
 
 ## Memory
-- **Internal RAM back to ≥ 40 KB free at the lowest.** The goal in CLAUDE.md is 40 KB; the heaviest soak measured
-  39.5 KB in 0.2.2 and 39.9 KB in 0.2.3 (`docs/perf/results-0.2.3.md`), so there is no margin, and larger draw buffers
-  for the Brutalism swipe item below would need more. Look at what still sits in internal RAM (task stacks that could move
-  to PSRAM, the decoder's 8 KB input buffer, LVGL draw buffers) with `tools/memwatch.py`.
-  Also (measured 2026-11-26, same code and `sdkconfig`): the 0.2.3 release, built from IDF `release/v6.1` at
-  `c43d665a`, has ~48 KB free when idle; built with the `v6.1.0` or `v6.1.1` tag it has ~12-14 KB (lowest 1.5-2.4 KB,
-  DMA-capable free ~7 KB instead of ~40 KB). Find which of the 568 commits between `v6.1.1` and `c43d665a` makes the
-  difference, so a later IDF update does not lose it again, and make `tools/release.py` refuse a tagged `v6.1.x` IDF.
-  At `c43d665a` the build with the mixer, clap and PC-tile changes has 48.1 KB free when idle and 43.5 KB while
-  streaming with notifications (0.2.3: 48.5 KB idle).
+- **Why the `v6.1.x` IDF tags leave less internal RAM.** Measured 2026-11-26 (same code and `sdkconfig`): the 0.2.3
+  release, built from IDF `release/v6.1` at `c43d665a`, has ~48 KB free when idle; built with the `v6.1.0` or `v6.1.1`
+  tag it has ~12-14 KB (lowest 1.5-2.4 KB, DMA-capable free ~7 KB instead of ~40 KB). Find which of the 568 commits
+  between `v6.1.1` and `c43d665a` makes the difference, so a later IDF update does not lose it again, and make
+  `tools/release.py` refuse a tagged `v6.1.x` IDF.
 
 ## Performance
-- **Swipe FPS in Brutalism.** Since 2026-11-27 ([perf/swipe-fps.md](perf/swipe-fps.md)) Swiss, Cyberpunk and Zen
-  swipe at ~26 FPS with the radio playing; Brutalism is at 23-24 (25 in eco). What is left is its grid (≈ 40 small
-  fills per 24-row chunk). Ideas: fewer, larger draw chunks (costs internal RAM, which has no margin), or the grid as
-  part of a cached background.
-- **Minify the web UI** (esbuild or similar) to get more room under the 30 KB first-load limit of `web/build.py`
-  (29.6 KB in 0.2.3).
+- **Minify the web UI** to get more room under the 30 KB first-load limit of `web/build.py` (30.3 KB of 30 in 0.3.1).
+  Measured 2026-11-28: a stdlib token minifier saves only 178 B after gzip (gzip already removes whitespace); esbuild
+  with renaming saves ~1 KB of `app.js` but needs Node in the build. `lang/vi.json` (5.4 KB gzipped) may be the
+  better place to cut.
 
 ## Checks on the device
 - **24 h soak run** with `/run-meowbox` (radio, notifications, theme changes) plus the 0.2.0 hands-on checklist:

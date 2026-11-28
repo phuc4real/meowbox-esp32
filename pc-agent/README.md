@@ -46,8 +46,8 @@ Below it, two tabs:
 
   Under the rows: "Gửi thông báo thử" (test notification) and "Nối lại loa ngay" (reconnect now).
 - **Cài đặt** (settings), one list: agent version and update (downloads the new installer with a progress bar,
-  checks it against the release's `SHA2-256SUMS` and runs it; a release without that file opens the release page
-  instead), yt-dlp, ffmpeg (progress bars too), daily update check, run at Windows start, relay port, language
+  checks it against the release's `SHA2-256SUMS`, keeps it locked so nothing can swap it, and runs it; a release
+  without that file opens the release page instead), yt-dlp, ffmpeg (progress bars too), daily update check, run at Windows start, relay port, language
   (follows Windows: Vietnamese, else English; or pick one); log folder, GitHub, about.
 
 The window remembers its position and size. Every control is reachable with Tab and has a name for Narrator.

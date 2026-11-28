@@ -67,7 +67,8 @@ máy tính phải cùng mạng Wi-Fi với loa.
 - Đăng nhập mặc định: **`meowbox`** / **`m3owb0x2026`**. Còn dùng mật khẩu này thì trang web chỉ hiện ô đổi mật khẩu.
   Đổi lại sau ở trang Hệ thống.
 - Nhập sai mật khẩu 5 lần thì máy đó phải chờ 30 giây mới thử lại được, sai tiếp thì chờ lâu hơn (tối đa 15 phút).
-  Máy khác vẫn đăng nhập bình thường.
+  Máy khác vẫn đăng nhập bình thường. Riêng khi cả mạng nhập sai 10 lần trong một phút thì chỉ máy đã đăng nhập được
+  từ lúc loa bật mới vào được, máy mới phải chờ hết phút đó.
 - Một số Android và mạng công ty không mở được tên `.local`: dùng IP.
 - Trang web có tiếng Việt và tiếng Anh. Giao diện trang web đổi theo theme của loa.
 

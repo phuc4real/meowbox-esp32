@@ -37,7 +37,7 @@ other projects.
 | [docs/firmware_v0.2.0.md](docs/firmware_v0.2.0.md) | 0.2.0 plan and status: web, PC agent, GitHub updates, radio, performance (mostly Vietnamese) |
 | [docs/roadmap.md](docs/roadmap.md) | ideas parked for later: MeowBox Cloud (incl. an always-on YouTube relay), the rest of the theme pass, PC agent UI/UX |
 | [docs/backlog.md](docs/backlog.md) | smaller known work not planned yet: checks on the device, internal RAM, performance, hardware |
-| [docs/perf/](docs/perf/results-0.2.4.md) | memory/CPU measurements under load ([0.2.4](docs/perf/results-0.2.4.md), [0.2.3](docs/perf/results-0.2.3.md), [0.2.2](docs/perf/results-0.2.2.md), [0.2.0](docs/perf/results-0.2.0.md)) and the 0.2.0 code review |
+| [docs/perf/](docs/perf/results-0.3.1.md) | memory/CPU measurements under load ([0.3.1](docs/perf/results-0.3.1.md), [0.2.4](docs/perf/results-0.2.4.md), [0.2.3](docs/perf/results-0.2.3.md), [0.2.2](docs/perf/results-0.2.2.md), [0.2.0](docs/perf/results-0.2.0.md)) and the 0.2.0 code review |
 | [docs/ui_redesign.md](docs/ui_redesign.md) | UI review, theme system, per-theme rules (in Vietnamese) |
 | [firmware/README.md](firmware/README.md) | build, flash, use, regenerate assets, partitions |
 | [firmware/web/API.md](firmware/web/API.md) | REST API of the speaker |
@@ -118,9 +118,15 @@ python -m esptool --port COM10 -b 921600 write-flash 0 backup\speaker_full_16MB.
       Computer screen, checks the connection in three rows that say what to fix, speaks English too, and its tray cat
       shows the state with its eyes; GPU load and temperature for any GPU with no extra app; fewer, more useful toasts;
       a Vietnamese installer; the radio keeps reconnecting through a long day of dropped connections
+- [x] 0.3.2: swiping at 30-35 FPS in every theme with the radio playing (taller draw buffers, 80 MHz display clock);
+      ~30 KB of buffers, driver statics and task stacks moved to PSRAM, which pays for the taller draw buffers and
+      leaves ~10 KB more internal RAM free (lowest ~50 KB under the heavy soak,
+      [docs/perf/results-0.3.1.md](docs/perf/results-0.3.1.md)); readable, distinct status colours in every
+      theme; a steady clock colon in Swiss and Zen; a login limit shared by all addresses; the agent's installer
+      can't be swapped between its check and its start
 - [ ] Open items in [docs/backlog.md](docs/backlog.md): 24 h soak and hands-on checklist, update edge cases
-      (rollback, Wi-Fi lost while downloading), internal RAM back over 40 KB, battery calibration, swipe FPS in Brutalism,
-      mini game, which "free" GPIOs reach pads
+      (rollback, Wi-Fi lost while downloading), battery calibration, web UI size, mini game, which "free" GPIOs reach
+      pads
 
 ## Licences
 

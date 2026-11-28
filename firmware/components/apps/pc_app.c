@@ -305,7 +305,7 @@ static void pc_tick(lv_timer_t *t)
         else lv_label_set_text_fmt(s_arc_val[i], i == 3 ? "%d°" : "%d", vals[i]);
         lv_obj_set_style_text_color(s_arc_val[i], ui_lc(hot ? UI_C_ALERT : UI_C_TEXT), 0);
         lv_bar_set_value(s_bar[i], vals[i] < 0 ? 0 : vals[i] > 100 ? 100 : vals[i], LV_ANIM_OFF);
-        lv_obj_set_style_bg_color(s_bar[i], ui_lc(hot ? UI_C_ALERT : UI_C_ACCENT), LV_PART_INDICATOR);
+        lv_obj_set_style_bg_color(s_bar[i], ui_lc(hot ? UI_C_ALERT : ui_calm()), LV_PART_INDICATOR);
     }
     char up[16], dn[16];
     fmt_rate(d.up, up, sizeof(up));

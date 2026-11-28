@@ -344,7 +344,8 @@ static void clock_tick(lv_timer_t *tmr)
     }
     bool h24 = settings_get_bool("display", "h24", true);
     int hh = h24 ? tm.tm_hour : (tm.tm_hour % 12 ? tm.tm_hour % 12 : 12);
-    bool colon = (tm.tm_sec % 2) == 0 || th->btn == THEME_BTN_RAW;
+    /* only Cyberpunk's monospaced segments blink the colon: in proportional digits the narrower space moved them */
+    bool colon = (tm.tm_sec % 2) == 0 || th->clock != THEME_CLOCK_CENTER;
     snprintf(buf, sizeof(buf), colon ? "%02d:%02d" : "%02d %02d", hh, tm.tm_min);
     set_text(l_time, buf);
     set_text(l_g1, buf);
@@ -555,6 +556,8 @@ static void build_enso(lv_obj_t *t) /* Zen */
     lv_obj_set_style_bg_color(r, ui_lc(UI_C_OK), 0);
     l_wx = ui_label(t, UI_F_SMALL, UI_C_DIM, "");
     lv_obj_set_pos(l_wx, 198, 130);
+    lv_obj_set_width(l_wx, 86); /* one line: a second one ran behind the cat */
+    ui_dot(l_wx);
     l_alarm = ui_label(t, UI_F_SMALL, UI_C_DIM, "");
     lv_obj_set_pos(l_alarm, UI_SAFE_X + 14, 198);
     cat_mini_attach(t, 196, 158, 2);
@@ -567,7 +570,7 @@ static void build_enso(lv_obj_t *t) /* Zen */
 
 static void build_block(lv_obj_t *t) /* Brutalism */
 {
-    ui_header(t, ui_tr("đồng_hồ", "clock"), "");
+    l_alarm = ui_header(t, ui_tr("đồng_hồ", "clock"), ""); /* in the bar: below the date it fell in the corner */
     lv_obj_t *blk = plain_box(t, 16, 30, 212, 90, UI_C_ACCENT, 3);
     if (ui_theme()->fx_shadow && ui_fx() && !ui_is_night()) {
         lv_obj_set_style_shadow_width(blk, 1, 0);
@@ -578,7 +581,7 @@ static void build_block(lv_obj_t *t) /* Brutalism */
     l_time = clock_label(blk, UI_C_ON_ACCENT);
     lv_obj_center(l_time);
     lv_obj_t *pb = plain_box(t, 236, 32, 46, 46, UI_C_ALERT, 3);
-    l_bat = ui_label(pb, UI_F_SMALL, UI_C_ON_ACCENT, ""); /* on the alert colour: black by day, on yellow at night */
+    l_bat = ui_label(pb, UI_F_SMALL, UI_C_ON_ACCENT, ""); /* on the alert colour */
     lv_obj_set_pos(l_bat, 3, 2);
     lv_obj_t *col = lv_obj_create(t);
     lv_obj_remove_style_all(col);
@@ -595,8 +598,6 @@ static void build_block(lv_obj_t *t) /* Brutalism */
     l_wx = ui_label(col, UI_F_SMALL, UI_C_TEXT, "");
     lv_obj_set_width(l_wx, 186);
     ui_dot(l_wx);
-    l_alarm = ui_label(col, UI_F_SMALL, UI_C_ACCENT2, "");
-    lv_obj_set_style_text_decor(l_alarm, LV_TEXT_DECOR_UNDERLINE, 0);
     lv_obj_t *cb = plain_box(t, 210, 138, 70, 66, UI_C_OK, 2); /* clear of the rounded bottom-right corner */
     cat_mini_attach(cb, 2, 0, 2);
 }

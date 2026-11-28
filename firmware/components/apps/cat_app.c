@@ -306,8 +306,7 @@ static void set_txt_clean(lv_obj_t *l, const char *t)
 static void set_color(lv_obj_t *l, ui_color_t c)
 {
     if (!l) return;
-    lv_color_t want = ui_lc(c);
-    if (!lv_color_eq(lv_obj_get_style_text_color(l, 0), want)) lv_obj_set_style_text_color(l, want, 0);
+    ui_text_color(l, c);
 }
 
 static void fmt_dur(int s, char *out, size_t n)
@@ -546,7 +545,7 @@ static void update_text(const sess_t *ss, int n, int fi)
         snprintf(buf, sizeof(buf), "Context %d%%", v);
         set_txt(s_ctx, buf);
         if (lv_bar_get_value(s_ctxbar) != v) lv_bar_set_value(s_ctxbar, v, LV_ANIM_OFF);
-        lv_color_t c = ui_lc(v >= 80 ? UI_C_ALERT : v >= 60 ? UI_C_WARN : UI_C_ACCENT);
+        lv_color_t c = ui_lc(v >= 80 ? UI_C_ALERT : v >= 60 ? UI_C_WARN : ui_calm());
         if (!lv_color_eq(lv_obj_get_style_bg_color(s_ctxbar, LV_PART_INDICATOR), c))
             lv_obj_set_style_bg_color(s_ctxbar, c, LV_PART_INDICATOR);
     }
@@ -649,7 +648,7 @@ static void cat_build(lv_obj_t *t)
     spr_place(&s_cat_spr, t);
     lv_obj_set_pos(s_cat_spr.img, cx + 2, FLOOR_Y - CAT_SPRITE_H * SCALE);
     spr_place(&s_prop, t);
-    lv_obj_set_pos(s_prop.img, cx + CAT_SPRITE_W * SCALE - 26, 24);
+    lv_obj_set_pos(s_prop.img, cx + CAT_SPRITE_W * SCALE - 26, UI_HEAD_Y + lh_s); /* below the header text */
     lv_obj_add_flag(s_prop.img, LV_OBJ_FLAG_HIDDEN);
     lv_obj_t *area = lv_obj_create(t);
     lv_obj_remove_style_all(area);

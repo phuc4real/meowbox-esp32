@@ -74,6 +74,40 @@ uint32_t ui_c(ui_color_t c)
 
 lv_color_t ui_lc(ui_color_t c) { return lv_color_hex(ui_c(c)); }
 
+ui_color_t ui_calm(void) { return ui_c(UI_C_ACCENT) == ui_c(UI_C_ALERT) ? UI_C_DIM : UI_C_ACCENT; }
+
+static float lum(uint32_t rgb) /* WCAG relative luminance */
+{
+    float v[3];
+    for (int i = 0; i < 3; i++) {
+        float x = ((rgb >> (16 - 8 * i)) & 0xFF) / 255.0f;
+        v[i] = x <= 0.04045f ? x / 12.92f : powf((x + 0.055f) / 1.055f, 2.4f);
+    }
+    return 0.2126f * v[0] + 0.7152f * v[1] + 0.0722f * v[2];
+}
+
+static bool faint(ui_color_t c) /* status colours only: text and dim are meant to be read as they are */
+{
+    if (c != UI_C_ACCENT && c != UI_C_ACCENT2 && c != UI_C_OK && c != UI_C_WARN && c != UI_C_ALERT) return false;
+    float a = lum(ui_c(c)), b = lum(ui_c(UI_C_BG));
+    return (fmaxf(a, b) + 0.05f) / (fminf(a, b) + 0.05f) < 3.0f;
+}
+
+void ui_text_color(lv_obj_t *l, ui_color_t c)
+{
+    if (!l) return;
+    bool mark = faint(c);
+    lv_color_t fg = ui_lc(mark ? UI_C_ON_ACCENT : c);
+    lv_opa_t opa = mark ? LV_OPA_COVER : LV_OPA_TRANSP;
+    if (lv_color_eq(lv_obj_get_style_text_color(l, 0), fg) && lv_obj_get_style_bg_opa(l, 0) == opa &&
+        (!mark || lv_color_eq(lv_obj_get_style_bg_color(l, 0), ui_lc(c))))
+        return;
+    lv_obj_set_style_text_color(l, fg, 0);
+    lv_obj_set_style_bg_color(l, ui_lc(c), 0);
+    lv_obj_set_style_bg_opa(l, opa, 0);
+    lv_obj_set_style_pad_hor(l, mark ? 3 : 0, 0);
+}
+
 const lv_font_t *ui_f(ui_font_t f)
 {
     const theme_def_t *t = ui_theme();
@@ -91,7 +125,7 @@ lv_obj_t *ui_label(lv_obj_t *parent, ui_font_t f, ui_color_t c, const char *txt)
 {
     lv_obj_t *l = lv_label_create(parent);
     lv_obj_set_style_text_font(l, ui_f(f), 0);
-    lv_obj_set_style_text_color(l, ui_lc(c), 0);
+    ui_text_color(l, c);
     lv_label_set_text(l, txt ? txt : "");
     return l;
 }
@@ -152,7 +186,7 @@ lv_obj_t *ui_button(lv_obj_t *parent, const char *txt, bool primary, int w, int 
             lv_obj_set_style_shadow_color(b, ui_lc(UI_C_LINE), 0);
             lv_obj_set_style_shadow_opa(b, LV_OPA_COVER, 0);
         }
-        fg = primary ? UI_C_ON_ACCENT : UI_C_TEXT; /* night turns the alert fill yellow: grey text would vanish */
+        fg = primary ? UI_C_ON_ACCENT : UI_C_TEXT; /* on the alert fill: night grey text would vanish */
         break;
     }
     lv_obj_set_style_text_color(l, ui_lc(fg), 0);
@@ -326,16 +360,24 @@ lv_obj_t *ui_header(lv_obj_t *tile, const char *left, const char *right)
     int lh = lv_font_get_line_height(ui_f(UI_F_SMALL));
     if (t->btn == THEME_BTN_RAW) { /* Brutalism: black path bar; text low in the bar, clear of the rounded corners */
         const int bar_h = 26, ty = bar_h - 3 - lh;
+        /* at night a full-width light bar would be the brightest thing in the dark room: an underline instead */
+        const bool night = ui_is_night();
         lv_obj_t *bar = lv_obj_create(tile);
         lv_obj_remove_style_all(bar);
         lv_obj_set_size(bar, UI_W, bar_h);
-        lv_obj_set_style_bg_color(bar, ui_lc(UI_C_LINE), 0);
+        lv_obj_set_style_bg_color(bar, ui_lc(night ? UI_C_BG : UI_C_LINE), 0);
         lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
+        if (night) {
+            lv_obj_set_style_border_side(bar, LV_BORDER_SIDE_BOTTOM, 0);
+            lv_obj_set_style_border_width(bar, 2, 0);
+            lv_obj_set_style_border_color(bar, ui_lc(UI_C_LINE), 0);
+        }
         lv_obj_remove_flag(bar, LV_OBJ_FLAG_SCROLLABLE);
+        const ui_color_t tc = night ? UI_C_TEXT : UI_C_BG;
         snprintf(buf, sizeof(buf), "~/%s", left);
-        l = ui_label(bar, UI_F_SMALL, UI_C_BG, buf);
+        l = ui_label(bar, UI_F_SMALL, tc, buf);
         lv_obj_set_pos(l, ui_inset_l(ty, ty + lh), ty);
-        r = ui_label(bar, UI_F_SMALL, UI_C_BG, right);
+        r = ui_label(bar, UI_F_SMALL, tc, right);
         header_right(l, r, ty, lh);
         return r;
     }

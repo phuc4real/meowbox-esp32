@@ -331,7 +331,7 @@ static void radio_tick(lv_timer_t *t)
         snprintf(line, sizeof(line), "%s, %s %d %s", sts, ui_tr("tắt sau", "off in"), left, ui_tr("phút", "min"));
     } else snprintf(line, sizeof(line), "%s", sts);
     if (strcmp(lv_label_get_text(s_state), line)) lv_label_set_text(s_state, line);
-    lv_obj_set_style_text_color(s_state, ui_lc(st == PLAYER_ERR ? UI_C_ALERT : st == PLAYER_PLAY ? UI_C_OK : UI_C_DIM), 0);
+    ui_text_color(s_state, st == PLAYER_ERR ? UI_C_ALERT : st == PLAYER_PLAY ? UI_C_OK : UI_C_DIM);
     lv_bar_set_value(s_bar, st == PLAYER_STOP ? 0 : player_buffer_pct(), LV_ANIM_OFF);
     lv_label_set_text(s_play_lbl, radio_playing() ? LV_SYMBOL_STOP : LV_SYMBOL_PLAY);
     char v[24];

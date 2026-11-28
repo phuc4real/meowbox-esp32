@@ -58,11 +58,15 @@ const theme_def_t *ui_theme(void);
 const theme_colors_t *ui_colors(void);   /* day or night palette of the current theme */
 uint32_t ui_c(ui_color_t c);
 lv_color_t ui_lc(ui_color_t c);
+ui_color_t ui_calm(void); /* a level that is fine: the accent, or dim where the accent is the alert colour */
 const lv_font_t *ui_f(ui_font_t f);
 bool ui_fx(void);                        /* effects enabled (display.fx != "eco") */
 
 /* Themed widgets */
 lv_obj_t *ui_label(lv_obj_t *parent, ui_font_t f, ui_color_t c, const char *txt);
+/* Text colour of a label. A status colour too faint to read on the page (Brutalism's yellow on white) becomes a
+ * marker: the text in the on-accent colour on a block of that colour. Does nothing when the label already has it. */
+void ui_text_color(lv_obj_t *l, ui_color_t c);
 /* Smallest left x / right margin (from UI_W) so a box spanning rows y0..y1 stays clear of the rounded corners and the
  * hidden left strip, with 2 px to spare. Never less than UI_SAFE_X + 8, the usual text margin. */
 int ui_inset_l(int y0, int y1);

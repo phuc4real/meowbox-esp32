@@ -138,7 +138,7 @@ static void sys_tick(lv_timer_t *t)
         if (n.br) snprintf(br, sizeof(br), "%u", n.br);
         lv_label_set_text_fmt(s_mem, "Radio %u/%s kbps, %s %u s, %s %u", n.kbps, br, ui_tr("đệm", "buffer"),
                               n.buf_ds / 10, ui_tr("ngắt", "drops"), n.under);
-        lv_obj_set_style_text_color(s_mem, ui_lc(slow || n.under ? UI_C_WARN : UI_C_DIM), 0);
+        ui_text_color(s_mem, slow || n.under ? UI_C_WARN : UI_C_DIM);
     } else {
         const char *upd = update_available();
         if (upd) lv_label_set_text_fmt(s_mem, "v%s · %s %s", esp_app_get_description()->version, ui_tr("có bản", "new"), upd);
@@ -147,7 +147,7 @@ static void sys_tick(lv_timer_t *t)
             lv_label_set_text_fmt(s_mem, "v%s · RAM %uk · PSRAM %u.%uM", esp_app_get_description()->version,
                                   (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024), ps / 10, ps % 10);
         }
-        lv_obj_set_style_text_color(s_mem, ui_lc(upd ? UI_C_ACCENT : UI_C_DIM), 0);
+        ui_text_color(s_mem, upd ? UI_C_ACCENT : UI_C_DIM);
     }
     for (int c = 0; c < AUDIO_MIC_CHANNELS; c++)
         lv_bar_set_value(s_bar[c], s_mic_db[c] < 20 ? 0 : (s_mic_db[c] - 20) * 100 / 70, LV_ANIM_OFF);

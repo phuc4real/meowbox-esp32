@@ -9,8 +9,8 @@
   --accent: #D7141A;
   --accent2: #0047BB;
   --on-accent: #FFFFFF;
-  --ok: #000000;
-  --warn: #D7141A;
+  --ok: #0047BB;
+  --warn: #A85200;
   --alert: #D7141A;
   --radius: 0px;
   --border: 1px;
@@ -54,7 +54,7 @@
   --accent2: #3E4A6B;
   --on-accent: #F3EDE1;
   --ok: #4A653C;
-  --warn: #A8322A;
+  --warn: #86601A;
   --alert: #A8322A;
   --radius: 20px;
   --border: 1px;
@@ -76,8 +76,8 @@
   --accent2: #0000FF;
   --on-accent: #000000;
   --ok: #00FF00;
-  --warn: #FFFF00;
-  --alert: #FF0000;
+  --warn: #FF8000;
+  --alert: #D00000;
   --radius: 0px;
   --border: 3px;
   --shadow: 5px 5px 0 #000000;

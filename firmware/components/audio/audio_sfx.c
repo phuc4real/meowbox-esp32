@@ -2,6 +2,7 @@
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "esp_heap_caps.h"
 #include "freertos/queue.h"
 #include "esp_random.h"
 #include "audio_hw.h"
@@ -41,7 +42,8 @@ void audio_sfx_init(void)
 {
     if (s_q) return;
     s_q = xQueueCreate(8, sizeof(sfx_t));
-    xTaskCreatePinnedToCore(sfx_task, "sfx", 4096, NULL, 6, NULL, 0);
+    /* stack in PSRAM: it never writes flash (a task that does needs an internal stack) */
+    xTaskCreatePinnedToCoreWithCaps(sfx_task, "sfx", 4096, NULL, 6, NULL, 0, MALLOC_CAP_SPIRAM);
 }
 
 void audio_sfx_play(sfx_t s)

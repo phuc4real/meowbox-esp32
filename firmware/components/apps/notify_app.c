@@ -7,6 +7,7 @@
 #include <time.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
+#include "esp_attr.h"
 #include "esp_log.h"
 #include "esp_heap_caps.h"
 #include "ui.h"
@@ -32,9 +33,10 @@ typedef struct {
     int duration;
 } note_t;
 
-static note_t s_q[QMAX];
+/* PSRAM: internal RAM is scarce, and no interrupt or flash write touches these */
+EXT_RAM_BSS_ATTR static note_t s_q[QMAX];
 static int s_qn;
-static note_t s_hist[HMAX];
+EXT_RAM_BSS_ATTR static note_t s_hist[HMAX];
 static int s_hn;
 static int s_next_id = 1;
 static SemaphoreHandle_t s_lock;

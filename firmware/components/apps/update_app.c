@@ -17,6 +17,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/semphr.h"
+#include "esp_attr.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "esp_heap_caps.h"
@@ -45,7 +46,7 @@ static SemaphoreHandle_t s_lock;
 static volatile ustate_t s_state;
 static volatile int s_pct;
 static char s_err[24];                 /* last check/install error */
-static struct {
+EXT_RAM_BSS_ATTR static struct {       /* PSRAM: internal RAM is scarce */
     bool valid;                        /* a manifest has been read */
     char ver[24], date[16], url[256], page[160];
     uint32_t size;

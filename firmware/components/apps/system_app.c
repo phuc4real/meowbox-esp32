@@ -58,7 +58,7 @@ static void mic_task(void *arg)
 {
     const int frames = 441;
     int16_t *buf = heap_caps_malloc(frames * AUDIO_MIC_CHANNELS * sizeof(int16_t), MALLOC_CAP_INTERNAL);
-    if (!buf) vTaskDelete(NULL);
+    if (!buf) vTaskDeleteWithCaps(NULL); /* created with its stack in PSRAM */
     float acc[AUDIO_MIC_CHANNELS] = {0};
     int blocks = 0;
     bool on = false;
@@ -599,5 +599,6 @@ void system_app_init(void)
     web_register("/api/theme", HTTP_GET, h_theme, WEB_AUTH_NONE);
     web_set_put_hook("display", display_put_hook);
     lv_timer_create(sys_tick, 500, NULL);
-    xTaskCreatePinnedToCore(mic_task, "mic", 4096, NULL, 4, NULL, 0);
+    /* stack in PSRAM: it never writes flash (a task that does needs an internal stack) */
+    xTaskCreatePinnedToCoreWithCaps(mic_task, "mic", 4096, NULL, 4, NULL, 0, MALLOC_CAP_SPIRAM);
 }

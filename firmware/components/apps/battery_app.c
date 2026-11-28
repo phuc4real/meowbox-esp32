@@ -17,6 +17,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/semphr.h"
+#include "esp_attr.h"
 #include "esp_log.h"
 #include "board.h"
 #include "net.h"
@@ -41,7 +42,7 @@ typedef struct {
 } samp_t;
 
 static SemaphoreHandle_t s_lock;
-static samp_t s_win[WIN];
+EXT_RAM_BSS_ATTR static samp_t s_win[WIN]; /* PSRAM: internal RAM is scarce */
 static int s_wn, s_wi;
 static float s_pct_f = -1; /* smoothed percent */
 static int s_mv = -1, s_raw = -1;

@@ -8,6 +8,7 @@
 #include "freertos/task.h"
 #include "freertos/semphr.h"
 #include "freertos/ringbuf.h"
+#include "esp_attr.h"
 #include "esp_log.h"
 #include "esp_heap_caps.h"
 #include "esp_timer.h"
@@ -35,7 +36,7 @@ static volatile player_state_t s_state = PLAYER_STOP;
 static volatile fmt_t s_fmt;
 static volatile bool s_eof;              /* fetcher finished (non-live file) */
 static TaskHandle_t s_dec_task;
-static char s_url[URL_MAX], s_name[64], s_title[128];
+EXT_RAM_BSS_ATTR static char s_url[URL_MAX], s_name[64], s_title[128]; /* PSRAM: internal RAM is scarce */
 static int s_id;
 static uint8_t *s_mem;
 static size_t s_mem_len;
@@ -512,7 +513,7 @@ static void fetch_task(void *arg)
 static void write_pcm(const int16_t *in, int frames, int ch, int rate, float *pos, int16_t *last)
 {
     /* downmix to mono and resample (linear) to the output rate */
-    static int16_t out[1024];
+    EXT_RAM_BSS_ATTR static int16_t out[1024]; /* PSRAM, like the mixer it feeds */
     if (frames <= 0) return;
     const int orate = audio_hw_sample_rate();
     float step = (float)rate / orate;

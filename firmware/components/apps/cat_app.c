@@ -12,6 +12,7 @@
 #include <string.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
+#include "esp_attr.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "esp_heap_caps.h"
@@ -291,7 +292,7 @@ static void set_txt(lv_obj_t *l, const char *t)
     if (l && strcmp(lv_label_get_text(l), t)) lv_label_set_text(l, t);
 }
 
-static char s_clean_last[8][104]; /* text last asked for, per label slot (user data), to skip the glyph filter */
+EXT_RAM_BSS_ATTR static char s_clean_last[8][104]; /* text last asked for, per label slot (user data), to skip the glyph filter */
 
 static void set_txt_clean(lv_obj_t *l, const char *t)
 {

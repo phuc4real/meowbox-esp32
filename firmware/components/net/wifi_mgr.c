@@ -7,6 +7,7 @@
 #include "freertos/task.h"
 #include "freertos/event_groups.h"
 #include "freertos/semphr.h"
+#include "esp_attr.h"
 #include "esp_log.h"
 #include "esp_wifi.h"
 #include "esp_netif.h"
@@ -35,7 +36,7 @@ static const char *TAG = "wifi";
 
 typedef struct { char ssid[33]; char pass[65]; } net_t;
 
-static net_t s_nets[MAX_NETS];
+EXT_RAM_BSS_ATTR static net_t s_nets[MAX_NETS]; /* PSRAM: internal RAM is scarce */
 static int s_nnets;
 static net_mode_t s_mode = NET_MODE_CONNECTING;
 static bool s_ap_on;

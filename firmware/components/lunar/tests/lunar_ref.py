@@ -291,7 +291,7 @@ def check():
         cur = lunar_from_jd(jd)
         if prev is not None:
             if cur[0] == 1:
-                if not (prev[0] in (29, 30)):
+                if prev[0] not in (29, 30):
                     expect(False, f"month length {prev} before jd {jd}")
             elif cur[0] != prev[0] + 1:
                 expect(False, f"day sequence jd {jd}")

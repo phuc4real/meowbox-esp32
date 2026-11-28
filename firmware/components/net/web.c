@@ -141,6 +141,7 @@ bool web_query(httpd_req_t *req, const char *key, char *out, size_t len)
     size_t ql = httpd_req_get_url_query_len(req);
     if (!ql) return false;
     char *q = malloc(ql + 1);
+    if (!q) return false;
     bool ok = httpd_req_get_url_query_str(req, q, ql + 1) == ESP_OK && httpd_query_key_value(q, key, out, len) == ESP_OK;
     free(q);
     if (ok) url_decode(out);
@@ -183,6 +184,37 @@ static bool s_def_pw;
 #define LOCK_FORGET_US (15LL * 60 * 1000000)
 typedef struct { uint8_t ip[16]; uint8_t fails; int64_t until, last; } lock_t; /* last == 0: free */
 static lock_t s_locks[LOCK_SLOTS];
+
+/* All clients together: past 10 wrong passwords within a minute, only an address that has logged in since boot may try
+ * (a client changing its address for every guess got 5 fresh tries each time, which bypassed the per-address lock). */
+#define GLOBAL_FAILS  10
+#define GLOBAL_WIN_US (60LL * 1000000)
+#define KNOWN_SLOTS   4
+static int64_t s_fail_at[GLOBAL_FAILS]; /* ring of the latest failures; s_fail_at[s_fail_i] is the oldest */
+static int s_fail_i;
+static uint8_t s_known[KNOWN_SLOTS][16];
+static int s_known_n, s_known_i;
+
+static bool global_locked(int64_t now)
+{
+    int64_t oldest = s_fail_at[s_fail_i];
+    return oldest && now - oldest < GLOBAL_WIN_US;
+}
+
+static bool known_peer(const uint8_t key[16])
+{
+    for (int i = 0; i < s_known_n; i++)
+        if (!memcmp(s_known[i], key, 16)) return true;
+    return false;
+}
+
+static void remember_peer(const uint8_t key[16])
+{
+    if (known_peer(key)) return;
+    memcpy(s_known[s_known_i], key, 16);
+    s_known_i = (s_known_i + 1) % KNOWN_SLOTS;
+    if (s_known_n < KNOWN_SLOTS) s_known_n++;
+}
 
 static void peer_key(httpd_req_t *req, uint8_t key[16]) /* IPv4 as IPv4-mapped IPv6 */
 {
@@ -462,6 +494,7 @@ static esp_err_t h_login(httpd_req_t *req)
     peer_key(req, key);
     lock_t *l = lock_find(key, now);
     if (l && now < l->until) return web_send_err(req, 429, "too_many");
+    if (global_locked(now) && !known_peer(key)) return web_send_err(req, 429, "too_many");
     cJSON *j = web_read_json(req);
     if (!j) return ESP_OK;
     const char *user = cJSON_GetStringValue(cJSON_GetObjectItem(j, "user"));
@@ -470,6 +503,8 @@ static esp_err_t h_login(httpd_req_t *req)
     cJSON_Delete(j);
     now = esp_timer_get_time();
     if (!ok) {
+        s_fail_at[s_fail_i] = now;
+        s_fail_i = (s_fail_i + 1) % GLOBAL_FAILS;
         l = lock_get(key, now);
         l->last = now;
         if (l->fails < 100) l->fails++;
@@ -481,6 +516,7 @@ static esp_err_t h_login(httpd_req_t *req)
     }
     l = lock_find(key, now);
     if (l) l->last = 0;
+    remember_peer(key);
     int slot = 0;
     for (int i = 0; i < MAX_SESS; i++) {
         if (!s_sess[i].id[0]) { slot = i; break; }

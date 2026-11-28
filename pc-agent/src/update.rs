@@ -75,8 +75,9 @@ pub static METER: crate::tools::Meter = crate::tools::Meter::new();
 
 /// Download MeowBoxAgent-Setup-<v>.exe into the temp folder and check it against the release's SHA2-256SUMS (made by
 /// firmware/tools/release.py) before anything runs it. A release without that file is refused: the user downloads
-/// it from the release page instead.
-pub async fn download_installer(v: &str) -> anyhow::Result<std::path::PathBuf> {
+/// it from the release page instead. Also returns the file opened by [`lock_verified`]: keep it until the installer
+/// has started.
+pub async fn download_installer(v: &str) -> anyhow::Result<(std::path::PathBuf, std::fs::File)> {
     if !valid_version(v) {
         anyhow::bail!("unexpected version {v:?}");
     }
@@ -91,12 +92,55 @@ pub async fn download_installer(v: &str) -> anyhow::Result<std::path::PathBuf> {
     let r = crate::tools::download_checked(&format!("{base}{name}"), &dst, &want, |d, t| METER.set(d, t)).await;
     METER.clear();
     r?;
-    Ok(dst)
+    let lock = lock_verified(&dst, &want)?;
+    Ok((dst, lock))
+}
+
+/// Open `path` so that no other process can change or delete it while the handle is open, and check its SHA-256
+/// again through that handle: the file sits in %TEMP%, where another program could swap it between the download's
+/// check and the start. Once the installer runs, Windows keeps its image from being changed.
+pub fn lock_verified(path: &std::path::Path, want_sha256: &str) -> anyhow::Result<std::fs::File> {
+    use sha2::{Digest, Sha256};
+    use std::io::Read;
+    use std::os::windows::fs::OpenOptionsExt;
+    const FILE_SHARE_READ: u32 = 1;
+    let mut f = std::fs::OpenOptions::new().read(true).share_mode(FILE_SHARE_READ).open(path)?;
+    let (mut h, mut buf) = (Sha256::new(), vec![0u8; 64 * 1024]);
+    loop {
+        let n = f.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        h.update(&buf[..n]);
+    }
+    if hex::encode(h.finalize()) != want_sha256 {
+        anyhow::bail!("checksum mismatch, not installed");
+    }
+    Ok(f)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_verified_installer_cannot_be_swapped_and_still_runs() {
+        use sha2::{Digest, Sha256};
+        let dir = std::env::temp_dir().join(format!("meowbox-lock-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let exe = dir.join("setup.exe");
+        let sys = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+        std::fs::copy(std::path::Path::new(&sys).join(r"System32\cmd.exe"), &exe).unwrap();
+        let sum = hex::encode(Sha256::digest(std::fs::read(&exe).unwrap()));
+        assert!(lock_verified(&exe, "00").is_err(), "a wrong checksum is refused");
+        let lock = lock_verified(&exe, &sum).unwrap();
+        assert!(std::fs::OpenOptions::new().write(true).open(&exe).is_err(), "nobody can write it while locked");
+        assert!(std::fs::remove_file(&exe).is_err(), "nor delete it");
+        let st = std::process::Command::new(&exe).args(["/c", "exit 0"]).status().unwrap();
+        assert!(st.success(), "the locked file still starts");
+        drop(lock);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn only_a_release_with_the_installer_is_a_new_agent() {

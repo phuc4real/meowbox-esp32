@@ -6,7 +6,7 @@ APP=os.environ.get('FW_APP', os.path.join(os.path.dirname(__file__), '..', 'back
 d=open(APP,'rb').read()
 segs=[]
 n=d[1]; off=24
-for i in range(n):
+for _ in range(n):
     la,ln=struct.unpack('<II',d[off:off+8]); segs.append((la,ln,off+8)); off+=8+ln
 def rd(addr,n):
     for la,ln,fo in segs:

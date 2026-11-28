@@ -249,6 +249,22 @@ try:
     check(f"every B('...') key exists in 'bat' (missing {sorted(bat - set(langs['vi'].get('bat', {})))})",
           bat <= set(langs["vi"].get("bat", {})))
 
+    print("login lockout of all clients (other loopback addresses stand in for other devices)")
+    import http.client
+
+    def login_from(src, pw):
+        c = http.client.HTTPConnection(BASE.split("//")[1], timeout=10, source_address=(src, 0))
+        c.request("POST", "/api/login", json.dumps({"user": "meowbox", "pass": pw}), {"Content-Type": "application/json"})
+        st = c.getresponse().status
+        c.close()
+        return st
+
+    for src in ("127.0.0.2", "127.0.0.3", "127.0.0.4"):  # 12 failures, never 5 from one address
+        for _ in range(4):
+            login_from(src, "wrong")
+    check("10 failures from several addresses -> a new address gets 429", login_from("127.0.0.5", "m30w-secret") == 429)
+    check("an address that logged in before still may", login_from("127.0.0.1", "m30w-secret") == 200)
+
     print("login lockout (last: it locks this client out for 30 s)")
     check("password over 64 chars -> 401", req("POST", "/api/login", {"user": "meowbox", "pass": "x" * 5000})[0] == 401)
     for _ in range(4):

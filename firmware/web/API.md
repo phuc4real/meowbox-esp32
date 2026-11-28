@@ -61,7 +61,9 @@ In SoftAP mode any unknown host redirects to `/` (captive portal).
   so a reboot logs everyone out.
 - Failed logins are counted per client address: after 5 in a row that address gets `429 too_many` for 30 s, and each
   further failure doubles the wait (up to 15 min). A correct login, or 15 min without a failure, resets it. Other
-  devices are not affected. Passwords longer than 64 characters never match.
+  devices are not affected, with one exception: after 10 failures from all addresses together within a minute, an
+  address that has not logged in since boot also gets `429 too_many` until that minute has passed (so a client cannot
+  get fresh tries by changing its address). Passwords longer than 64 characters never match.
 - Missing or invalid session → `401 {"err":"auth"}`; the UI then shows the login screen.
 - While the default password is in use (`def_pw`), a session may only call `GET /api/session` and
   `POST /api/password` (and log out): everything else answers `403 {"err":"def_pw"}`, and the UI shows only the

@@ -748,7 +748,8 @@ void player_init(void)
     s_rb = xRingbufferCreateWithCaps(RB_SIZE, RINGBUF_TYPE_BYTEBUF, MALLOC_CAP_SPIRAM);
     esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_got_ip, NULL);
     /* measured peak use ~1.5 KB (docs/perf/results-0.2.0.md); stays in internal RAM (real-time, high priority) */
-    xTaskCreatePinnedToCore(decode_task, "decode", 4096, NULL, 7, &s_dec_task, 1);
+    /* the decoders use most of the stack: 4096 left 1.5 KB in the 0.3.1 soak (YouTube AAC, HLS) */
+    xTaskCreatePinnedToCore(decode_task, "decode", 5120, NULL, 7, &s_dec_task, 1);
 }
 
 esp_err_t player_play(const char *url, const char *name, int id)

@@ -62,6 +62,8 @@ def fresh_state():
 S = fresh_state()
 SESS = {}          # sid -> last use
 FAILS: dict[str, dict] = {}  # login lockout per client IP: {"n": failures, "until": locked until, "last": last failure}
+FAIL_TIMES: list[float] = []  # latest failures from every client (at most 10): 10 within 60 s lock out unknown clients
+KNOWN: list[str] = []  # the last 4 client IPs that logged in: not held by the lockout of all clients
 NO_AUTH = False  # --no-auth: every request counts as logged in (dev/headless tests)
 NO_SHOT = False  # --no-screenshot: /api/screenshot -> 404 (test the web fallback)
 
@@ -360,16 +362,21 @@ class H(BaseHTTPRequestHandler):
                 f = None
             if f and now < f["until"]:
                 raise Err(429, "too_many")
+            if len(FAIL_TIMES) == 10 and now - FAIL_TIMES[0] < 60 and ip not in KNOWN:
+                raise Err(429, "too_many")
             b = self.body()
             pw = str(b.get("pass", ""))
             if b.get("user") == DEFAULT_USER and len(pw) <= 64 and pw_hash(S["salt"], pw) == S["pw"]:
                 FAILS.pop(ip, None)
+                if ip not in KNOWN:
+                    KNOWN[:] = (KNOWN + [ip])[-4:]
                 sid = secrets.token_hex(16)
                 SESS[sid] = time.time()
                 while len(SESS) > 4:
                     SESS.pop(min(SESS, key=SESS.get))
                 return self.send_json({"ok": True, "def_pw": S["def_pw"]},
                                       headers=[("Set-Cookie", f"sid={sid}; Path=/; HttpOnly; SameSite=Strict")])
+            FAIL_TIMES[:] = (FAIL_TIMES + [now])[-10:]
             f = FAILS.setdefault(ip, {"n": 0, "until": 0, "last": 0})
             f["n"], f["last"] = min(f["n"] + 1, 100), now
             if f["n"] >= 5:  # 30 s, doubling with each further failure, at most 15 min

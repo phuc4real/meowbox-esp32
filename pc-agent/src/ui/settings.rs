@@ -26,7 +26,7 @@ pub struct Settings {
     agent_mark: Mark,
     agent_btn: AgentBtn,
     agent_task: Option<Task<Option<String>>>,
-    install_task: Option<Task<Result<std::path::PathBuf, String>>>,
+    install_task: Option<Task<Result<(std::path::PathBuf, std::fs::File), String>>>,
 
     yt_mark: Mark,
     yt_update_btn: bool,
@@ -140,7 +140,8 @@ impl Settings {
             self.install_task = None;
             match r {
                 // the installer replaces the files and starts the new agent
-                Ok(path) if std::process::Command::new(&path).spawn().is_ok() => act = Some(Act::Quit),
+                // `_lock` keeps the checked installer from being swapped until it has started
+                Ok((path, _lock)) if std::process::Command::new(&path).spawn().is_ok() => act = Some(Act::Quit),
                 Ok(_) => self.agent_btn = AgentBtn::Github,
                 Err(e) => {
                     self.agent_mark = Mark::Bad(f(t.s_agent_failed, &[&e]));

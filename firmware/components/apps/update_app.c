@@ -224,9 +224,11 @@ static void install_task(void *arg)
     ESP_LOGI(TAG, "installing %s from %s (%lu bytes)", ver, url, (unsigned long)size);
     wifi_mgr_hold_awake(WIFI_HOLD_OTA, true);
     player_stop();
-    char msg[64];
-    snprintf(msg, sizeof(msg), "%s %s", ui_tr("Đang cập nhật lên", "Updating to"), ver);
-    show_on_screen(msg, ui_tr("Đừng tắt loa, khoảng 1–2 phút.", "Keep the speaker on, about 1-2 min."), UI_C_ACCENT, 600);
+    /* the title is one line cut with "…": the version and the error go in the text, which wraps */
+    char msg[128];
+    snprintf(msg, sizeof(msg), ui_tr("Lên bản %s. Đừng tắt loa, khoảng 1–2 phút.", "To %s. Keep the speaker on, about 1-2 min."),
+             ver);
+    show_on_screen(ui_tr("Đang cập nhật", "Updating"), msg, UI_C_ACCENT, 600);
 
     char pend[96];
     int pl = snprintf(pend, sizeof(pend), "{\"to\":\"%s\",\"from\":\"%s\"}", ver, cur_ver());
@@ -273,8 +275,8 @@ static void install_task(void *arg)
 fail:
     remove(PENDING_FILE);
     wifi_mgr_hold_awake(WIFI_HOLD_OTA, false);
-    snprintf(msg, sizeof(msg), "%s (%s)", ui_tr("Cập nhật lỗi", "Update failed"), s_err);
-    show_on_screen(msg, ui_tr("Loa vẫn chạy bản cũ.", "The speaker keeps the current version."), UI_C_ALERT, 10);
+    snprintf(msg, sizeof(msg), ui_tr("Loa vẫn chạy bản cũ (%s).", "The speaker keeps the current version (%s)."), s_err);
+    show_on_screen(ui_tr("Cập nhật lỗi", "Update failed"), msg, UI_C_ALERT, 10);
     vTaskDelete(NULL);
 }
 

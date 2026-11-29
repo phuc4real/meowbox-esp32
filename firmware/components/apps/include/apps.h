@@ -39,6 +39,7 @@ void cat_hear_clap(void);           /* thread-safe: the cat jumps (setting cat.c
 void cat_coding_update(cJSON *msg); /* thread-safe: {"t":"coding","s":[...]} from the PC agent */
 
 /* Battery runtime measurement */
+void battery_boot_check(void); /* first thing at boot: back to deep sleep while the battery is too low */
 void battery_app_init(void);
 void battery_status_hook(cJSON *status);
 int battery_pct(void);          /* smoothed 0..100 */

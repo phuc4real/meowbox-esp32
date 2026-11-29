@@ -5,6 +5,9 @@
  *    in /data/batt/sessions.json (last 10) with duration, % used and conditions
  *  - remaining time is estimated from the discharge rate of the last 60 min (linear fit)
  *  - GET /api/battery: now + estimate + sessions + samples of the current/last session
+ *  - USB power is also inferred from the voltage trend: the charge pin stays low through whole charges
+ *  - under CUTOFF_MV on battery it warns, then turns the speaker off (deep sleep, timer wake-up) so the cell is not
+ *    drained to the protection IC's ~2.8 V; it boots again once charging lifts the voltage past RESUME_MV
  */
 #include "apps.h"
 
@@ -19,7 +22,9 @@
 #include "freertos/semphr.h"
 #include "esp_attr.h"
 #include "esp_log.h"
+#include "esp_wifi.h"
 #include "board.h"
+#include "ui.h"
 #include "net.h"
 #include "settings.h"
 #include "player.h"
@@ -34,6 +39,23 @@ static const char *TAG = "battery";
 #define CUR_FILE DIR "/current.json"
 #define MAX_LINES 2000
 #define WIN 120 /* 60 min of 30 s samples */
+
+/* Low-battery cut-off. Under load 3.3 V reads as ~0 %; left running, the speaker went on to 2.8-2.95 V. */
+#define CUTOFF_MV      3300
+#define CUTOFF_SAMPLES 4    /* 2 min under CUTOFF_MV: warn at the 2nd sample, sleep at the 4th */
+#define RESUME_MV      3500 /* above the cell's rest recovery after the cut-off: only charging gets there */
+#define WAKE_S         300  /* recheck the voltage every 5 min while off */
+
+/* USB power from the voltage trend: a least-squares slope of the smoothed voltage over the samples since the last
+ * change. Raw readings are too noisy (-100..+39 mV between minutes, slopes up to +10 mV/min while discharging); on
+ * the smoothed one, the 2026-11-29 log gives <= +1.1 mV/min over 6 min while discharging, >= +5 mV/min while
+ * charging and ~+2.5 mV/min near full. Unplugging steps the voltage down: a steep negative slope. */
+#define VT_N      20    /* 10 min */
+#define VT_MIN    12    /* 6 min of samples before a decision */
+#define VT_RISE   2.0f  /* mV/min: charging */
+#define VT_FALL   -4.0f /* mV/min: unplugged */
+#define VT_USB_MV 4205  /* above a loaded full cell (4170-4190 mV): on USB */
+#define VT_SAG_MV 200   /* this far under the peak while "charging": unplugged after the charge had finished */
 
 typedef struct {
     time_t ts;
@@ -57,6 +79,12 @@ static float s_start_pct, s_last_pct;
 static int s_start_mv, s_last_mv;
 static double s_bri_sum, s_play_min, s_n_min;
 static int s_lines;
+
+/* voltage trend (battery task only) */
+static int s_vt[VT_N], s_vtn;
+static bool s_vchg;
+static int s_vpeak;
+static int s_low_n;
 
 static float raw_to_pct(int raw)
 {
@@ -193,6 +221,64 @@ static void estimate(void)
     s_eta_min = s_rate > 0.3 ? (int)(s_pct_f / s_rate * 60) : -1;
 }
 
+/* slope of the trend samples in mV/min (30 s apart) */
+static float vt_slope(void)
+{
+    double sx = 0, sy = 0, sxx = 0, sxy = 0;
+    for (int k = 0; k < s_vtn; k++) {
+        double x = k * 0.5, y = s_vt[k];
+        sx += x; sy += y; sxx += x * x; sxy += x * y;
+    }
+    double den = s_vtn * sxx - sx * sx;
+    return den > 1e-9 ? (float)((s_vtn * sxy - sx * sy) / den) : 0;
+}
+
+static void vt_set(bool chg, int mv, float slope)
+{
+    s_vchg = chg;
+    s_vpeak = mv;
+    s_vtn = 0; /* the next decision only looks at what came after this one */
+    board_set_charging_by_voltage(chg);
+    ESP_LOGI(TAG, "%s by voltage (%d mV, %+.1f mV/min)", chg ? "on USB" : "off USB", mv, slope);
+}
+
+static void voltage_trend(int mv)
+{
+    if (s_vtn == VT_N) memmove(s_vt, s_vt + 1, sizeof(int) * --s_vtn);
+    s_vt[s_vtn++] = mv;
+    if (s_vchg && mv > s_vpeak) s_vpeak = mv;
+    float slope = s_vtn >= VT_MIN ? vt_slope() : 0;
+    if (!s_vchg && (mv >= VT_USB_MV || slope >= VT_RISE)) vt_set(true, mv, slope);
+    else if (s_vchg && (slope <= VT_FALL || s_vpeak - mv >= VT_SAG_MV)) vt_set(false, mv, slope);
+}
+
+/* Under CUTOFF_MV on battery: warn, then sleep. Only the charge pin vetoes it: a charge lifts the voltage past
+ * CUTOFF_MV within a minute, so a mistaken "on USB" from the trend can't keep the speaker draining the cell. */
+static void low_battery(int mv, bool pin_chg)
+{
+    if (pin_chg || mv <= 0 || mv >= CUTOFF_MV) {
+        s_low_n = 0;
+        return;
+    }
+    s_low_n++;
+    ESP_LOGW(TAG, "battery low: %d mV (%d/%d)", mv, s_low_n, CUTOFF_SAMPLES);
+    if (s_low_n == 2)
+        notify_post(ui_tr("Pin yếu", "Battery low"),
+                    ui_tr("Loa sẽ tắt sau 1 phút để bảo vệ pin. Cắm sạc để dùng tiếp.",
+                          "The speaker turns off in a minute to protect the battery. Plug it in to keep using it."),
+                    "alert", "high", 60, "system");
+    if (s_low_n < CUTOFF_SAMPLES) return;
+    s_last = time(NULL);
+    s_last_pct = s_pct_f;
+    s_last_mv = mv;
+    close_session("empty");
+    xSemaphoreGive(s_lock);
+    esp_wifi_stop();
+    board_power_down(WAKE_S);
+}
+
+void battery_boot_check(void) { board_boot_battery_check(CUTOFF_MV, RESUME_MV, WAKE_S); }
+
 static void battery_task(void *arg)
 {
     int minute_tick = 0;
@@ -200,7 +286,7 @@ static void battery_task(void *arg)
     while (1) {
         int raw = board_battery_raw();
         int mv = board_battery_mv();
-        bool chg = board_is_charging();
+        bool pin = board_charge_pin();
         time_t now = time(NULL);
         bool tv = net_time_valid();
         xSemaphoreTake(s_lock, portMAX_DELAY);
@@ -209,8 +295,13 @@ static void battery_task(void *arg)
             s_pct_f = s_pct_f < 0 ? p : s_pct_f * 0.8f + p * 0.2f; /* smooth ADC noise */
             s_raw = raw;
         }
-        if (mv > 0) s_mv = s_mv < 0 ? mv : (s_mv * 4 + mv) / 5;
+        if (mv > 0) {
+            s_mv = s_mv < 0 ? mv : (s_mv * 4 + mv) / 5;
+            voltage_trend(s_mv);
+        }
+        bool chg = pin || s_vchg;
         s_chg = chg;
+        low_battery(s_mv, pin); /* doesn't return when it turns the speaker off */
 
         if (tv && !resumed) {
             resumed = true;

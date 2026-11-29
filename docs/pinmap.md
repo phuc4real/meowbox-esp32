@@ -33,7 +33,7 @@ Machine-readable version: [`hw/ostb_xiaozhi_3st.h`](../hw/ostb_xiaozhi_3st.h).
 | Volume down | **39** | active low | FW, **HW ✔** |
 | Middle (power) button | none | hardware power switch only (long press = off); **not wired to any ESP32 GPIO**. Re-checked 2026-11-25 by logging every readable GPIO while pressing it; the earlier "GPIO1 pulse" was wrong | **HW ✔** |
 | BOOT | **0** | strapping pin; no button reaches it from outside the case | chip |
-| Charge detect | **47** | input, high = charging | FW, **HW ✔** |
+| Charge detect | **47** | input, high = charging; **not reliable**: measured 2026-11-29 it stayed low (even against the internal pull-up) through a whole charge from 0 %, so the firmware also infers USB power from the battery voltage | FW, **HW ✔** |
 | Battery voltage | **17** (ADC2 CH6) | 12 dB attenuation; raw 2461 on USB, 2430 on battery when full | **HW ✔** (divider ratio assumed 1:2) |
 | USB D− / D+ | 19 / 20 | USB-Serial/JTAG: console, flashing, JTAG | chip |
 | Flash + octal PSRAM | 26–37 | **do not use** | chip |

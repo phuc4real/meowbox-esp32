@@ -112,7 +112,9 @@ All other sessions are invalidated.
 }
 ```
 - `mode`: `sta` (connected), `ap` (SoftAP portal `MeowBox-XXXX`, WPA2), `conn` (connecting).
-- `bat`: 0–100 or `-1` if unknown. `chg`: charging; `usb`: USB power present.
+- `bat`: 0–100 or `-1` if unknown. `chg`: charging; `usb`: USB power present. Both are the same reading: the
+  charge-detect pin, or USB power inferred from the battery voltage trend (the pin often stays low while charging), so
+  plugging in or out can take a few minutes to show.
 - `heap`/`heap_min`: free internal heap now/minimum since boot (bytes). `psram`/`psram_tot`: free/total PSRAM.
 - `sleep`: seconds left on the sleep timer, 0 = off. `pc`: PC agent connected.
 - `play.st`: `stop` | `buf` (connecting/buffering) | `play` | `err`. `id` is the station id, or 0 for an ad-hoc URL.
@@ -528,6 +530,9 @@ another `scope` → `400 bad_value`.
               "bri":62,"play_min":180,"end":"empty","full_h":7.3}],
  "pts":[[1763791200,100.0,4180],[1763791260,99.8,4176]]}
 ```
+- `chg`: as `chg` in `/api/status`. Under 3.3 V on battery for 2 min the speaker posts a "Battery low" notification,
+  closes the session (`end` `empty`) and turns itself off (deep sleep); it checks every 5 min and starts again once
+  charging lifts the voltage past 3.5 V.
 - `pct` smoothed 0–100, `mv` calibrated battery voltage (assumes a 1:2 divider), `rate` discharge %/h over the last
   60 min, `eta` estimated minutes left (`-1` unknown or charging).
 - `cur`: the running battery session (since unplugging). `sessions`: last 10 finished sessions, newest first;

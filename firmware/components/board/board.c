@@ -5,6 +5,7 @@
 #include "freertos/task.h"
 #include "esp_log.h"
 #include "esp_check.h"
+#include "esp_sleep.h"
 #include "driver/gpio.h"
 #include "driver/ledc.h"
 #include "driver/spi_master.h"
@@ -284,7 +285,13 @@ int board_battery_percent(void)
     return 100;
 }
 
-bool board_is_charging(void) { return gpio_get_level(OSTB_CHARGE_DETECT) == 1; }
+/* The charge-detect pin alone is not enough: measured 2026-11-29 it stays low (even against the internal pull-up)
+ * for whole charges, so the battery app also infers USB power from the voltage and reports it here. */
+static volatile bool s_chg_by_voltage;
+
+bool board_charge_pin(void) { return gpio_get_level(OSTB_CHARGE_DETECT) == 1; }
+bool board_is_charging(void) { return board_charge_pin() || s_chg_by_voltage; }
+void board_set_charging_by_voltage(bool on) { s_chg_by_voltage = on; }
 
 static void init_power(void)
 {
@@ -293,6 +300,52 @@ static void init_power(void)
         .mode = GPIO_MODE_INPUT,
     };
     gpio_config(&g);
+}
+
+/* Backlight and amplifier off, held through deep sleep (both are RTC pads), then sleep with a timer wake-up.
+ * The LCD, codec and mic ADC stay powered by the board's regulator; only the ESP32-S3 sleeps. */
+void board_power_down(int wake_s)
+{
+    if (s_panel) {
+        board_set_brightness(0);
+        ledc_stop(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0, OSTB_LCD_BACKLIGHT_INVERT);
+        esp_lcd_panel_disp_on_off(s_panel, false);
+    }
+    const int pins[] = {OSTB_LCD_BACKLIGHT, OSTB_PA_ENABLE};
+    const int off[] = {OSTB_LCD_BACKLIGHT_INVERT, 0};
+    for (int i = 0; i < 2; i++) {
+        gpio_config_t g = {.pin_bit_mask = 1ULL << pins[i], .mode = GPIO_MODE_OUTPUT};
+        gpio_config(&g);
+        gpio_set_level(pins[i], off[i]);
+        gpio_hold_en(pins[i]);
+    }
+    ESP_LOGW(TAG, "deep sleep, waking in %d s", wake_s);
+    esp_sleep_enable_timer_wakeup((uint64_t)wake_s * 1000000ULL);
+    esp_deep_sleep_start();
+}
+
+void board_boot_battery_check(int cutoff_mv, int resume_mv, int wake_s)
+{
+    /* released here on every boot: after a low-battery sleep both pins are still held low */
+    gpio_hold_dis(OSTB_LCD_BACKLIGHT);
+    gpio_hold_dis(OSTB_PA_ENABLE);
+    init_power();
+    int mv = 0, n = 0;
+    for (int i = 0; i < 4; i++) { /* 4 x 32 readings: one is noisy */
+        int v = board_battery_mv();
+        if (v > 0) mv += v, n++;
+    }
+    mv = n ? mv / n : -1;
+    bool slept = esp_sleep_get_wakeup_causes() & BIT(ESP_SLEEP_WAKEUP_TIMER);
+    /* after a low-battery sleep only a clearly higher voltage (charging) wakes it, so it doesn't boot, sag under
+     * load and sleep again over and over; a cold boot just needs to be above the cut-off */
+    int need = slept ? resume_mv : cutoff_mv;
+    if (board_charge_pin() || mv <= 0 || mv >= need) {
+        if (slept) ESP_LOGI(TAG, "battery %d mV: waking up from the low-battery sleep", mv);
+        return;
+    }
+    ESP_LOGW(TAG, "battery %d mV < %d mV: back to sleep", mv, need);
+    board_power_down(wake_s);
 }
 
 /* ---------------- Public ---------------- */

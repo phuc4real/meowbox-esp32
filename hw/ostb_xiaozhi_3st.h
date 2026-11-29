@@ -76,7 +76,7 @@
 #define OSTB_BTN_VOL_DOWN        39
 
 /* ---------- Power ---------- */
-#define OSTB_CHARGE_DETECT       47      /* high = charging (vendor PowerManager) */
+#define OSTB_CHARGE_DETECT       47      /* high = charging (vendor PowerManager); often stays low while charging */
 #define OSTB_BATTERY_ADC_GPIO    17      /* ADC2 CH6, 12 dB. Verified: 2461 on USB, 2430 on battery (full) */
 #define OSTB_BATTERY_ADC_UNIT    2
 #define OSTB_BATTERY_ADC_CHANNEL 6

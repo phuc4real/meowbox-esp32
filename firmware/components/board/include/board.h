@@ -51,7 +51,13 @@ void board_lcd_on(bool on);
 void board_set_button_cb(board_btn_cb_t cb, void *arg);
 
 /* Power */
-bool board_is_charging(void);
+bool board_is_charging(void);                /* charge pin high, or USB power seen in the battery voltage */
+bool board_charge_pin(void);                 /* the charge-detect pin alone (often low while charging) */
+void board_set_charging_by_voltage(bool on); /* set by the battery app from the voltage trend */
+void board_power_down(int wake_s);           /* backlight + amplifier off, deep sleep, timer wake-up; no return */
+/* call first in app_main: goes straight back to deep sleep while the battery is under cutoff_mv (resume_mv after
+ * a low-battery sleep) and the charge pin is low */
+void board_boot_battery_check(int cutoff_mv, int resume_mv, int wake_s);
 int board_battery_raw(void);      /* averaged ADC raw, -1 on error */
 int board_battery_percent(void);  /* 0..100, -1 on error */
 int board_battery_mv(void);       /* calibrated battery voltage in mV (assumes OSTB_BATTERY_DIVIDER), -1 on error */

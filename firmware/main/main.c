@@ -142,7 +142,8 @@ static void init_nvs(void)
 
 void app_main(void)
 {
-    diag_init(); /* first: reset reason, the previous boot's error log, then capture this boot's */
+    battery_boot_check(); /* before anything else: no flash writes or radio on each 5-min wake while the cell is low */
+    diag_init();          /* then: reset reason, the previous boot's error log, then capture this boot's */
     ESP_LOGI(TAG, "MeowBox %s starting", esp_app_get_description()->version);
     init_nvs();
     init_pm();

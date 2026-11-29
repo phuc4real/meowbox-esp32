@@ -7,7 +7,7 @@
 Commands (each prints JSON or one line per result, exit code 0 = ok):
   wait-up [--timeout S]           wait until /api/ping answers and login works (after flash / reboot)
   status                          short status: version, mode, rssi, pc, play state, sleep timer
-  shot [--tile N] [--out F] [--mask]   screenshot -> PNG (or .bmp without Pillow); --tile SWITCHES the visible tile
+  shot [--tile N] [--out F] [--mask] [--top]   screenshot -> PNG (or .bmp without Pillow); --tile SWITCHES the visible tile
   api METHOD PATH [JSON]          any endpoint, e.g. api PUT /api/config/display '{"theme":"zen"}'
   radio play [ID] | stop | next | prev | vol N
   notify TEXT [--title T]         text notification (card on screen + chime)
@@ -110,7 +110,8 @@ def cmd_status(sp, a):
 
 
 def cmd_shot(sp, a):
-    q = f"?tile={a.tile}" if a.tile is not None else ""
+    q = "&".join(([f"tile={a.tile}"] if a.tile is not None else []) + (["top=1"] if a.top else []))
+    q = "?" + q if q else ""
     bmp = sp.call("GET", "/api/screenshot" + q, timeout=40)
     try:
         from PIL import Image
@@ -252,6 +253,7 @@ def main():
     sub.add_parser("status")
     p = sub.add_parser("shot"); p.add_argument("--tile", type=int); p.add_argument("--out", default="meowbox-shot.png")
     p.add_argument("--mask", action="store_true")
+    p.add_argument("--top", action="store_true", help="include notification/alarm cards and the station list")
     p = sub.add_parser("api"); p.add_argument("method"); p.add_argument("path"); p.add_argument("json", nargs="?")
     p = sub.add_parser("radio"); p.add_argument("action", choices=["play", "stop", "next", "prev", "vol"])
     p.add_argument("arg", nargs="?")

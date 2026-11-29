@@ -152,6 +152,8 @@ try:
     c, (ct, raw) = req("GET", "/api/screenshot")
     w, hh = struct.unpack("<ii", raw[18:26]) if len(raw) > 26 else (0, 0)
     check("screenshot BMP 296x240", c == 200 and ct == "image/bmp" and raw[:2] == b"BM" and (w, abs(hh)) == (296, 240))
+    c, (ct, raw) = req("GET", "/api/screenshot?tile=1&top=1")
+    check("screenshot with top layer", c == 200 and ct == "image/bmp" and raw[:2] == b"BM")
     c, j = req("GET", "/api/config/cat"); check("cat get", keys(j, "name", "fur", "clap", "show", "snd", "st") and keys(j["st"], "pc", "s"))
     check("cat sessions", all(keys(x, "id", "ag", "name", "dir", "st", "act", "for", "tok", "model") and
                               x["st"] in ("work", "wait", "done", "err", "idle") for x in j["st"]["s"]) and

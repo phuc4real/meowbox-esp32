@@ -304,7 +304,8 @@ UI hides that setting for themes with `fx:false`. The same data is in `web/theme
 
 ### `GET /api/screenshot`
 Session auth. The current screen as an uncompressed **BMP** (296×240, 16- or 24-bit), `Content-Type: image/bmp`,
-`Cache-Control: no-store`. Optional `?tile=N` (0–4) renders that tile instead of the visible one. The Overview page
+`Cache-Control: no-store`. Optional `?tile=N` (0–4) renders that tile instead of the visible one. `?top=1` also draws the top layer (notification
+and alarm cards, the station list) over it; without it they are left out. The Overview page
 shows it, refreshing every 5 s while the tab is visible; on `404` it shows a placeholder.
 
 ---

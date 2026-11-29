@@ -446,16 +446,41 @@ static esp_err_t h_theme(httpd_req_t *req)
     return web_send_json(req, r);
 }
 
-/* ---------------- screenshot: GET /api/screenshot[?tile=0..4] -> 24-bit BMP ---------------- */
+/* ---------------- screenshot: GET /api/screenshot[?tile=0..4][&top=1] -> 24-bit BMP ---------------- */
 /* The snapshot is drawn by the LVGL task (lv_async_call), not on the httpd stack: rendering a whole tile there took
  * ~4-6 KB of httpd's 8 KB stack (lowest free 1.8 KB in the 0.2.2 soak test). */
 static SemaphoreHandle_t s_snap_sem;
 static lv_draw_buf_t *s_snap; /* handed from the LVGL task to httpd; both under the LVGL lock */
 static bool s_snap_abandoned; /* httpd gave up waiting: the late snapshot frees itself */
 
+/* Blend the top layer (notification and alarm cards, the station list) over the screen snapshot. The top layer is
+ * rendered on its own in ARGB8888 (B, G, R, A in memory), so a transparent layer leaves the screen as it is. */
+static void snap_blend_top(lv_draw_buf_t *b)
+{
+    lv_draw_buf_t *t = lv_snapshot_take(lv_layer_top(), LV_COLOR_FORMAT_ARGB8888);
+    if (!t) return;
+    if (t->header.w == b->header.w && t->header.h == b->header.h) {
+        for (int y = 0; y < b->header.h; y++) {
+            uint16_t *d = (uint16_t *)(b->data + y * b->header.stride);
+            const uint8_t *s = t->data + y * t->header.stride;
+            for (int x = 0; x < b->header.w; x++, s += 4) {
+                const unsigned a = s[3];
+                if (!a) continue;
+                const uint16_t c = d[x];
+                const unsigned r = ((c >> 11) & 0x1F) * 255 / 31, g = ((c >> 5) & 0x3F) * 255 / 63, bl = (c & 0x1F) * 255 / 31;
+                const unsigned nr = (s[2] * a + r * (255 - a)) / 255, ng = (s[1] * a + g * (255 - a)) / 255,
+                               nb = (s[0] * a + bl * (255 - a)) / 255;
+                d[x] = (uint16_t)(((nr >> 3) << 11) | ((ng >> 2) << 5) | (nb >> 3));
+            }
+        }
+    }
+    lv_draw_buf_destroy(t);
+}
+
 static void snap_cb(void *arg)
 {
     lv_draw_buf_t *b = lv_snapshot_take(lv_screen_active(), LV_COLOR_FORMAT_RGB565);
+    if (b && arg) snap_blend_top(b);
     if (s_snap_abandoned) {
         s_snap_abandoned = false;
         if (b) lv_draw_buf_destroy(b);
@@ -468,6 +493,7 @@ static void snap_cb(void *arg)
 static esp_err_t h_shot(httpd_req_t *req)
 {
     char q[8];
+    const bool top = web_query(req, "top", q, sizeof(q)) && strcmp(q, "1") == 0;
     if (web_query(req, "tile", q, sizeof(q))) {
         int t = atoi(q);
         if (t >= 0 && t < UI_TILE_COUNT && board_lvgl_lock(500)) {
@@ -482,7 +508,7 @@ static esp_err_t h_shot(httpd_req_t *req)
     if (s_snap) lv_draw_buf_destroy(s_snap);
     s_snap = NULL;
     s_snap_abandoned = false;
-    lv_async_call(snap_cb, NULL);
+    lv_async_call(snap_cb, top ? (void *)1 : NULL);
     board_lvgl_unlock();
     if (xSemaphoreTake(s_snap_sem, pdMS_TO_TICKS(3000)) != pdTRUE) {
         if (board_lvgl_lock(1000)) {

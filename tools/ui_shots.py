@@ -12,6 +12,7 @@ import http.cookiejar
 import io
 import json
 import math
+import os
 import time
 import urllib.request
 from pathlib import Path
@@ -58,10 +59,11 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--host", required=True)
     ap.add_argument("--user", default="meowbox")
-    ap.add_argument("--password", default="m3owb0x2026")
+    ap.add_argument("--password", default=os.environ.get("MEOWBOX_PASS", "m3owb0x2026"))
     ap.add_argument("--themes", help="comma-separated ids (default: all)")
     ap.add_argument("--tiles", default="0,1,2,3,4")
     ap.add_argument("--night", action="store_true", help="force night mode while shooting")
+    ap.add_argument("--top", action="store_true", help="include the top layer (notification/alarm cards)")
     ap.add_argument("--scale", type=int, default=2)
     ap.add_argument("--out", type=Path, default=Path("shots"))
     a = ap.parse_args()
@@ -81,7 +83,7 @@ def main() -> None:
             time.sleep(2.5)  # rebuild happens in the UI task
             row = []
             for t in tiles:
-                bmp = sp.req("GET", f"/api/screenshot?tile={t}", raw=True)
+                bmp = sp.req("GET", f"/api/screenshot?tile={t}" + ("&top=1" if a.top else ""), raw=True)
                 img = Image.open(io.BytesIO(bmp)).convert("RGBA")
                 img = Image.alpha_composite(img, m).resize((W * a.scale, H * a.scale), Image.NEAREST)
                 name = f"{th}{'-night' if a.night else ''}-{t}-{TILES[t]}.png"

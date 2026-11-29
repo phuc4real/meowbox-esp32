@@ -75,7 +75,7 @@ py -3.14 firmware/tools/swipe_bench.py --host $MEOWBOX_HOST              # swipe
 - **The speaker keeps 4 login sessions** and drops the oldest. The driver caches its cookie in
   `%TEMP%/meowbox-driver-<host>.cookie`; a script that logs in from many threads gets random 401s - share one session.
 - **`shot --tile N` switches the visible tile** on the device (it is not an off-screen render), waits 0.7 s, then
-  captures. The capture **excludes the top layer**: alarm/notification cards and the radio station list don't show.
+  captures. Without `--top` the capture **excludes the top layer**: alarm/notification cards and the radio station list.
   The clock's battery label fills in up to 1 s after a theme/night rebuild, so an immediate shot can show it empty.
 - **mock_server.py's screenshot is a fake** blocky clock, and it has no `/api/ping` or `/api/debug` (`mem`, `cpu`,
   `ui-alive` say "speaker-only"). Use the real speaker for anything visual or memory related.

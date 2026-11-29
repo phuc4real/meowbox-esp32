@@ -38,6 +38,8 @@ static volatile fmt_t s_fmt;
 static volatile bool s_eof;              /* fetcher finished (non-live file) */
 static TaskHandle_t s_dec_task;
 EXT_RAM_BSS_ATTR static char s_url[URL_MAX], s_name[64], s_title[128]; /* PSRAM: internal RAM is scarce */
+static player_auth_fn s_auth;                                          /* see player_set_auth */
+void player_set_auth(player_auth_fn fn) { s_auth = fn; }
 static int s_id;
 static uint8_t *s_mem;
 static size_t s_mem_len;
@@ -197,6 +199,8 @@ static esp_http_client_handle_t http_open(const char *url, bool icy, int *status
     esp_http_client_handle_t c = esp_http_client_init(&cfg);
     if (!c) return NULL;
     if (icy) esp_http_client_set_header(c, "Icy-MetaData", "1");
+    char auth[48];
+    if (s_auth && s_auth(url, auth, sizeof(auth))) esp_http_client_set_header(c, "Authorization", auth);
     for (int redirects = 0; redirects < 5; redirects++) {
         if (esp_http_client_open(c, 0) != ESP_OK) break;
         *clen = esp_http_client_fetch_headers(c);

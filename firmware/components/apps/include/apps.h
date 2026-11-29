@@ -20,6 +20,8 @@ void radio_toggle(void);
 bool radio_playing(void);
 void radio_set_relay(const char *host_port);
 bool radio_relay_hostport(char *hp, size_t len); /* "ip:port" of the YouTube relay in use, false if none */
+/* For a URL on that relay: hdr = "Bearer <notify token>", which the PC agent asks for (protocol 3). */
+bool radio_relay_auth(const char *url, char *hdr, size_t len);
 void radio_status_hook(cJSON *status);
 
 /* Notifications (P4) */

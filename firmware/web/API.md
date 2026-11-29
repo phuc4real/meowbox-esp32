@@ -51,7 +51,7 @@ In SoftAP mode any unknown host redirects to `/` (captive portal).
 | Path | Auth |
 |---|---|
 | `POST /api/login`, `GET /api/theme` | none |
-| `/api/notify`, `/api/notify/audio`, `/api/notify/history` | **Bearer token** (`Authorization: Bearer <token>`), or `?token=<token>` on GET. The session cookie is also accepted so the web UI can use them. |
+| `/api/notify`, `/api/notify/audio`, `/api/notify/history` | **Bearer token** (`Authorization: Bearer <token>`; since 0.3.3 not `?token=`, which ends up in browser history and logs). The session cookie is also accepted so the web UI can use them. |
 | every other `/api/*` | **session cookie** `sid` |
 | `/ws/pc` | the notify token in the first message (`hello`), see below |
 
@@ -104,7 +104,7 @@ All other sessions are invalidated.
 ```json
 {
   "ver":"0.1.0","build":"2026-11-20 21:04","up":93784,
-  "mode":"sta","ssid":"NhaMeo","ip":"192.168.1.50","rssi":-58,
+  "mode":"sta","ssid":"NhaMeo","ip":"192.168.1.50","mac":"02:00:00:00:00:01","rssi":-58,
   "bat":78,"chg":true,"usb":true,
   "heap":142336,"heap_min":98304,"psram":6815744,"psram_tot":8388608,
   "time":1763791200,"vol":40,"sleep":0,"pc":true,"def_pw":true,
@@ -365,8 +365,8 @@ Authorization: Bearer q7Lw2xK9pR4tY8vZ
   `high` turns the screen on and sounds even at night. `duration`: seconds (default `dur`, 1–300).
 - → `{"ok":true,"id":17}`. Queue holds 10; when full → `429 queue_full`.
 
-### `GET /api/notify?text=...&token=...`
-Short form for scripts/phones. Optional `title`, `sound`, `priority`, `duration` query params, URL-encoded.
+### `GET /api/notify?text=...`
+Short form for scripts, with the Bearer header like POST (`?token=` is refused since 0.3.3). Optional `title`, `sound`, `priority`, `duration` query params, URL-encoded.
 → same as POST.
 
 ### `POST /api/notify/audio`
@@ -400,14 +400,15 @@ Last 20, newest first (RAM only):
 `{"host":"192.168.1.10","port":8765,"auto":false}` → same shape as GET.
 
 ### `POST /api/pc/relay_test`
-Token or web session. Body `{}`. The speaker itself calls `GET http://<relay>/yt/ping` (3 s timeout): the only way to
+Token or web session. Body `{}`. The speaker itself calls `GET http://<relay>/yt/ping` with its token (3 s timeout): the only way to
 know YouTube will play, since a PC firewall blocks speaker → PC, not PC → speaker.
 → `{"ok":true,"relay":"192.168.1.10:8765","ms":12}` or `{"ok":false,"relay":"…","err":"timeout"}`
 (`err`: `no_relay`, `timeout`, `unreachable`, `http_<code>`).
 
 ### `GET /api/ping`
-**No auth.** → `{"name":"MeowBox-1A2B","host":"meowbox-1a2b","ver":"0.2.0","proto":1,"proto_min":0,"mac":"…"}`.
-Lets the agent check that an IP is a MeowBox, and which one. `mac` is for a DHCP reservation on the router.
+**No auth.** → `{"name":"MeowBox-1A2B","host":"meowbox-1a2b","ver":"0.2.0","proto":1,"proto_min":0}`.
+Lets the agent check that an IP is a MeowBox, and which one. The MAC (for a DHCP reservation on the router) is in
+`/api/status`, behind the login, since 0.3.3.
 
 ### `GET /api/debug`
 Session auth. Memory and per-task numbers, read by `firmware/tools/memwatch.py`:
@@ -438,11 +439,13 @@ Session auth. Why the speaker last started, and its error/warning log lines (Sys
   `int_min` of an entry are filled in at the next start (0 for the current one).
 
 ### `/ws/pc` protocol (agent ↔ speaker)
-- Agent → speaker first message: `{"t":"hello","name":"DESKTOP-MEO","ver":"0.3.0","proto":2,"token":"<notify token>",
+- Agent → speaker first message: `{"t":"hello","name":"DESKTOP-MEO","ver":"0.3.3","proto":3,"token":"<notify token>",
   "relay":"http://ip:8765"}`, optional `"take":true`. Then `stats` / `media` every second, `notify`, `coding`.
   Protocol 2 (0.3.0): the hello must carry the notify token, else `{"t":"auth"}` and close; any other first message
   closes the connection. `relay` is used only if its IP is the agent's own address, and only while that agent stays
   connected. A WebSocket upgrade with an `Origin` header (a web page) is refused.
+  Protocol 3 (0.3.3): the speaker sends `Authorization: Bearer <notify token>` with every `/yt/*` call to the relay,
+  which answers 401 without it; both sides refuse protocol 2.
 - `coding` (Meow Coding, agent 0.2.4+): `{"t":"coding","s":[{"id":"085ba2bd","ag":"claude","name":"…","dir":"meowbox",
   "br":"main","st":"work","act":"edit","for":42,"tok":4975388,"ctx":36,"model":"Opus 5.5"}]}`, sent
   when the list changes (at most once a second) and every 30 s. Fields as in `GET /api/config/cat`; `ctx` is left out

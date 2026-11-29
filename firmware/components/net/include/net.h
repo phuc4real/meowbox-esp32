@@ -26,8 +26,8 @@ const char *wifi_mgr_hostname(void);        /* meowbox-xxxx (mDNS: meowbox-xxxx.
 
 /* PC agent <-> speaker protocol (docs/firmware_v0.2.0.md, 2.6). Bump MB_PROTO when the WebSocket messages or the API
  * the agent uses change; raise MB_PROTO_MIN when older agents can no longer work. Agents before 0.2.0 send no proto (0). */
-#define MB_PROTO 2     /* 2 (0.3.0): the hello carries the notify token */
-#define MB_PROTO_MIN 2
+#define MB_PROTO          3 /* 2 (0.3.0): the hello carries the notify token; 3 (0.3.3): calls to the relay carry it too */
+#define MB_PROTO_MIN      3
 #define MB_DISCOVERY_PORT 8766              /* UDP: "MEOWBOX?" -> {"name","ip","ver","proto"}; the same JSON is broadcast to 8767 every 2 s */
 const char *wifi_mgr_ap_pass(void);         /* WPA2 password of that hotspot */
 cJSON *wifi_mgr_get_config(void);           /* API.md GET /api/config/wifi */
@@ -55,7 +55,7 @@ bool net_time_valid(void);
 typedef enum {
     WEB_AUTH_NONE,    /* public */
     WEB_AUTH_SESSION, /* web UI session cookie */
-    WEB_AUTH_TOKEN,   /* notify bearer/?token=, session also accepted */
+    WEB_AUTH_TOKEN,   /* notify token as "Authorization: Bearer", session also accepted */
 } web_auth_t;
 
 esp_err_t web_start(void);                  /* starts httpd + core endpoints */

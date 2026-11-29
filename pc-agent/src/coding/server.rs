@@ -18,10 +18,6 @@ struct Ctx {
     key: Arc<String>,
 }
 
-fn ct_eq(a: &[u8], b: &[u8]) -> bool {
-    a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
-}
-
 /// Loopback, our key, JSON, and no Origin (browsers always send one on a cross-site POST).
 fn from_our_hook(addr: SocketAddr, h: &HeaderMap, key: &str) -> bool {
     let ctype = h.get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("");
@@ -29,7 +25,7 @@ fn from_our_hook(addr: SocketAddr, h: &HeaderMap, key: &str) -> bool {
     addr.ip().is_loopback()
         && !h.contains_key("origin")
         && mime.eq_ignore_ascii_case("application/json")
-        && ct_eq(h.get(HOOK_HEADER).map(|v| v.as_bytes()).unwrap_or(b""), key.as_bytes())
+        && crate::ct_eq(h.get(HOOK_HEADER).map(|v| v.as_bytes()).unwrap_or(b""), key.as_bytes())
 }
 
 async fn hook(State(c): State<Ctx>, ConnectInfo(addr): ConnectInfo<SocketAddr>, h: HeaderMap, body: Bytes) -> Response {

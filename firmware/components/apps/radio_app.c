@@ -86,6 +86,16 @@ bool radio_relay_hostport(char *hp, size_t len)
     return true;
 }
 
+bool radio_relay_auth(const char *url, char *hdr, size_t len)
+{
+    char hp[80], pre[96], tok[24];
+    if (!url || !radio_relay_hostport(hp, sizeof(hp))) return false;
+    int n = snprintf(pre, sizeof(pre), "http://%s/yt/", hp);
+    if (n <= 0 || n >= (int)sizeof(pre) || strncmp(url, pre, n) != 0) return false;
+    settings_get_str("notify", "token", tok, sizeof(tok), "");
+    return tok[0] && snprintf(hdr, len, "Bearer %s", tok) < (int)len;
+}
+
 static bool is_http_url(const char *url)
 {
     return url && (strncasecmp(url, "http://", 7) == 0 || strncasecmp(url, "https://", 8) == 0);
@@ -531,6 +541,7 @@ static void on_settings(const char *group, void *arg)
 void radio_app_init(void)
 {
     player_init();
+    player_set_auth(radio_relay_auth);
     s_saved_vol = settings_get_int("radio", "vol", 40);
     audio_hw_set_volume(s_saved_vol);
 

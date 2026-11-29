@@ -118,7 +118,7 @@ khẩn (`alert`). Báo thức cũng là tiếng mèo đòi ăn sáng. Đang phá
 chủ hay Home Assistant. Mỗi lần gửi cần **token** lấy ở trang Thông báo.
 
 ```bash
-curl "http://meowbox-xxxx.local/api/notify?token=TOKEN&title=Build&text=Xong%20roi"
+curl -H "Authorization: Bearer TOKEN" "http://meowbox-xxxx.local/api/notify?title=Build&text=Xong%20roi"
 curl -H "Authorization: Bearer TOKEN" -H "Content-Type: application/json" \
      -d '{"title":"Server","text":"CPU 95%","sound":"alert","priority":"high"}' http://meowbox-xxxx.local/api/notify
 ```

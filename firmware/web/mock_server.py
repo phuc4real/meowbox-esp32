@@ -88,7 +88,7 @@ def merge(dst, src, keys):
 def status():
     left = max(0, int(S["sleep_end"] - time.time())) if S["sleep_end"] else 0
     return {"ver": "0.1.0-mock", "build": "2026-11-22 10:00", "up": int(time.time() - BOOT),
-            "mode": "sta", "ssid": S["wifi"]["cur"], "ip": "192.168.1.50", "rssi": random.randint(-70, -50),
+            "mode": "sta", "ssid": S["wifi"]["cur"], "ip": "192.168.1.50", "mac": "02:00:00:00:00:01", "rssi": random.randint(-70, -50),
             "bat": 78, "chg": True, "usb": True,
             "heap": random.randint(130000, 150000), "heap_min": 98304, "psram": 6815744, "psram_tot": 8388608,
             "time": int(time.time()), "vol": S["radio"]["vol"], "sleep": left, "pc": True, "def_pw": S["def_pw"],
@@ -285,7 +285,7 @@ class H(BaseHTTPRequestHandler):
 
     def has_token(self, q):
         a = self.headers.get("Authorization") or ""
-        t = a[7:] if a.startswith("Bearer ") else (q.get("token") or [""])[0]
+        t = a[7:] if a.startswith("Bearer ") else ""  # header only, like the firmware (no ?token=)
         return t == S["notify"]["token"]
 
     # ---- static

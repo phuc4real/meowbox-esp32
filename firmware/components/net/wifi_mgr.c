@@ -312,7 +312,8 @@ static bool try_connect(const net_t *n)
     snprintf((char *)c.sta.password, sizeof(c.sta.password), "%s", n->pass);
     c.sta.scan_method = WIFI_ALL_CHANNEL_SCAN;
     c.sta.sort_method = WIFI_CONNECT_AP_BY_SIGNAL;
-    c.sta.threshold.authmode = n->pass[0] ? WIFI_AUTH_WEP : WIFI_AUTH_OPEN;
+    /* WPA2 or better for a saved password: a fake access point with the same name and WEP/WPA would get it */
+    c.sta.threshold.authmode = n->pass[0] ? WIFI_AUTH_WPA2_PSK : WIFI_AUTH_OPEN;
     snprintf(s_cur_ssid, sizeof(s_cur_ssid), "%s", n->ssid);
     esp_wifi_disconnect();
     xEventGroupClearBits(s_ev, BIT_GOT_IP | BIT_FAIL);

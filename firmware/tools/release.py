@@ -6,7 +6,7 @@ Run from firmware/ after `python web/build.py` and `idf.py build`:
 
   python tools/release.py --notes release_notes.json                 # writes dist/release/<ver>/, nothing published
   python tools/release.py --notes release_notes.json --publish       # + gh release create v<ver> (repo must be clean)
-  python tools/release.py --notes n.json --base-url http://192.168.1.155:8000/   # local test server instead of GitHub
+  python tools/release.py --notes n.json --base-url http://192.168.1.10:8000/   # local test server instead of GitHub
 
 release_notes.json: {"vi": ["Giao diện web nhẹ hơn", ...], "en": ["Lighter web UI", ...], "min_ver": "0.1.0"}
 (short lines shown on the web page; the long notes go in the GitHub release body, see --body).

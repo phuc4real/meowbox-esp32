@@ -21,7 +21,7 @@ Pack layout (little-endian), read by components/webui/webui.c and mock_server.py
 Usage: python build.py [--no-minify] [--dist DIR]   (--dist also writes the served files to DIR for inspection)
 Stdlib only. Output is deterministic (gzip mtime = 0), so an unchanged UI does not change the firmware image.
 """
-import argparse, glob, gzip, hashlib, json, os, re, struct, sys
+import argparse, base64, glob, gzip, hashlib, json, os, re, struct, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(HERE, "src")
@@ -105,6 +105,19 @@ def main():
     if idx.count("/*MB*/") != 1:
         sys.exit("index.html needs one /*MB*/ marker in its inline script")
     idx = idx.replace("/*MB*/", "window.MB=" + json.dumps(mb, separators=(",", ":")) + ";")
+    # Content-Security-Policy: only our own scripts (the inline one by its hash) and the two public APIs the page asks
+    # directly (station search, city search). Styles stay 'unsafe-inline': the page sets style attributes and fonts.
+    inline = re.findall(r"<script>(.*?)</script>", idx, re.S)
+    if len(inline) != 1:
+        sys.exit("index.html needs exactly one inline <script>")
+    sha = base64.b64encode(hashlib.sha256(inline[0].encode("utf-8")).digest()).decode()
+    apis = " ".join(sorted({m.group(1) for m in re.finditer(r"'(https://[^/']+)/", open(os.path.join(SRC, "app.js"), encoding="utf-8").read())}))
+    csp = ("default-src 'self'; script-src 'self' 'sha256-%s'; style-src 'self' 'unsafe-inline'; "
+           "img-src 'self' data: blob:; connect-src 'self' %s; object-src 'none'; base-uri 'none'; form-action 'self'"
+           % (sha, apis))
+    idx, k = re.subn(r"(<head>)", r'\1<meta http-equiv="Content-Security-Policy" content="%s">' % csp, idx, count=1)
+    if k != 1:
+        sys.exit("index.html needs a <head> for the CSP meta tag")
     out["index.html"] = idx.encode("utf-8")
 
     for f in sorted(glob.glob(os.path.join(ASSETS, "**", "*"), recursive=True)):

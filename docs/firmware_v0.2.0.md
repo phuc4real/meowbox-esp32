@@ -193,12 +193,12 @@ cửa sổ là xong. Relay chỉ phục vụ loa đang nối. Agent và loa lệ
 - `ws_loop` cập nhật `AgentState`. Khi Thoát thì hủy task, đóng relay và kill yt-dlp/ffmpeg đang chạy.
 - Icon con mèo có thêm chấm màu: xanh là đã nối loa, xám là đang tìm loa, đỏ là lỗi (thiếu token, cổng 8765
   đang bị chiếm, không thấy loa trên mạng này, lệch giao thức...).
-- Hover vào icon thì hiện tooltip `MeowBox-1A2B · 192.168.1.192 · đã kết nối`.
+- Hover vào icon thì hiện tooltip `MeowBox-1A2B · 192.168.1.50 · đã kết nối`.
 
 Menu chuột phải:
 
 ```
-● Đã kết nối MeowBox-1A2B · 192.168.1.192 (mDNS)      (dòng trạng thái, không bấm được)
+● Đã kết nối MeowBox-1A2B · 192.168.1.50 (mDNS)      (dòng trạng thái, không bấm được)
 ─────────────
 Mở trang cài đặt MeowBox              (mặc định, double-click icon cũng mở) → http://<host>/
 Gửi thông báo thử
@@ -218,7 +218,7 @@ Thoát
 Dòng trạng thái đổi theo `AgentState`:
 
 ```
-● Đã kết nối MeowBox-1A2B · 192.168.1.192 (mDNS | IP lần trước | IP nhập tay)
+● Đã kết nối MeowBox-1A2B · 192.168.1.50 (mDNS | IP lần trước | IP nhập tay)
 ○ Đang tìm loa: mDNS…
 ✕ Không thấy MeowBox-1A2B trên mạng này, mở "Kết nối loa…" để nhập IP (thử lại sau 30 s)
 ✕ Token sai, mở "Kết nối loa…" để sửa

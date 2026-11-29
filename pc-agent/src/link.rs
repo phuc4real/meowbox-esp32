@@ -247,7 +247,9 @@ async fn run(sh: Shared, opts: Options, mut stop: watch::Receiver<bool>) {
     let mut port = if opts.relay { sh.cfg.get().relay_port } else { 0 };
     if port > 0 {
         let s2 = sh.clone();
-        let ctx = crate::relay::Ctx::new(Arc::new(move || s2.allowed()), sh.toast());
+        let s3 = sh.clone();
+        let ctx =
+            crate::relay::Ctx::new(Arc::new(move || s2.allowed()), Arc::new(move || s3.cfg.get().token), sh.toast());
         match crate::relay::start(port, ctx).await {
             Ok(_) => {
                 sh.state.update(|s| s.relay_port = port);
@@ -691,7 +693,7 @@ mod tests {
     fn hello_shape() {
         let h = hello("tok", Some("http://192.168.1.10:8765".into()), true);
         assert_eq!(h["t"], "hello");
-        assert_eq!(h["proto"], 2);
+        assert_eq!(h["proto"], 3);
         assert_eq!(h["token"], "tok");
         assert_eq!(h["relay"], "http://192.168.1.10:8765");
         assert_eq!(h["take"], true);

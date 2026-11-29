@@ -71,7 +71,10 @@ pub async fn latest() -> Option<String> {
     match super::github_json(&format!("https://api.github.com/repos/{REPO}/releases/latest"), Duration::from_secs(10))
         .await
     {
-        Ok(j) => j.get("tag_name").and_then(|t| t.as_str()).filter(|t| !t.is_empty()).map(str::to_owned),
+        // the tag becomes a folder name and part of a URL: only a version like 2026.11.23 (or 2026.11.23.1)
+        Ok(j) => {
+            j.get("tag_name").and_then(|t| t.as_str()).filter(|t| crate::update::valid_version(t)).map(str::to_owned)
+        }
         Err(e) => {
             tracing::info!("yt-dlp latest check failed: {e}");
             None

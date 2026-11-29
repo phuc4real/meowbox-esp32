@@ -19,6 +19,9 @@ typedef enum { PLAYER_STOP, PLAYER_BUF, PLAYER_PLAY, PLAYER_ERR } player_state_t
 void player_init(void);
 /* Starts playing url (stops the current stream). name/id are just remembered for the UI/API. */
 esp_err_t player_play(const char *url, const char *name, int id);
+/* Called for every URL the player opens: true with hdr = an Authorization value (e.g. "Bearer x") to send with it. */
+typedef bool (*player_auth_fn)(const char *url, char *hdr, size_t len);
+void player_set_auth(player_auth_fn fn);
 void player_stop(void);
 /* Plays an in-memory WAV/MP3/AAC file (takes ownership of data, freed with free()). */
 esp_err_t player_play_mem(uint8_t *data, size_t len, const char *name);

@@ -202,7 +202,7 @@ mod tests {
             Some(n) => {
                 let app = axum::Router::new().route(
                     "/api/ping",
-                    axum::routing::get(move || async move { axum::Json(serde_json::json!({"name": n, "proto": 2})) }),
+                    axum::routing::get(move || async move { axum::Json(serde_json::json!({"name": n, "proto": 3})) }),
                 );
                 tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
             }

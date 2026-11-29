@@ -176,6 +176,8 @@ void web_set_config_hook(const char *group, web_json_hook_t hook)
 typedef struct { char id[33]; int64_t last; } sess_t;
 static sess_t s_sess[MAX_SESS];
 static char s_salt[33], s_hash[65];
+static uint32_t s_iter;  /* PBKDF2-HMAC-SHA256 rounds of s_hash; 0 = one round of SHA-256 (before 0.3.3) */
+#define PBKDF2_ITER 4000 /* ~0.45 s on the S3 (10000 took 1.1 s and holds the only httpd task): slow for a guesser */
 static bool s_def_pw;
 
 /* Login lockout per client address, so another device on the network cannot lock the owner out: 5 wrong passwords
@@ -274,7 +276,7 @@ static void random_hex(char *out, size_t bytes)
 }
 
 /* false (out = "") if salt + password do not fit or hashing failed: a password never matches then */
-static bool hash_pw(const char *salt, const char *pw, char out[65])
+static bool hash_pw_sha(const char *salt, const char *pw, char out[65])
 {
     char buf[128];
     int n = snprintf(buf, sizeof(buf), "%s%s", salt, pw);
@@ -288,10 +290,34 @@ static bool hash_pw(const char *salt, const char *pw, char out[65])
     return true;
 }
 
+static bool hash_pw(const char *salt, const char *pw, uint32_t iter, char out[65])
+{
+    if (!iter) return hash_pw_sha(salt, pw, out);
+    out[0] = 0;
+    uint8_t h[32];
+    psa_key_derivation_operation_t op = PSA_KEY_DERIVATION_OPERATION_INIT;
+    bool ok =
+        psa_key_derivation_setup(&op, PSA_ALG_PBKDF2_HMAC(PSA_ALG_SHA_256)) == PSA_SUCCESS &&
+        psa_key_derivation_input_integer(&op, PSA_KEY_DERIVATION_INPUT_COST, iter) == PSA_SUCCESS &&
+        psa_key_derivation_input_bytes(&op, PSA_KEY_DERIVATION_INPUT_SALT, (const uint8_t *)salt, strlen(salt)) == PSA_SUCCESS &&
+        psa_key_derivation_input_bytes(&op, PSA_KEY_DERIVATION_INPUT_PASSWORD, (const uint8_t *)pw, strlen(pw)) == PSA_SUCCESS &&
+        psa_key_derivation_output_bytes(&op, h, sizeof(h)) == PSA_SUCCESS;
+    psa_key_derivation_abort(&op);
+    if (ok) hex(h, 32, out);
+    return ok;
+}
+
+static bool hash_eq(const char *a, const char *b) /* same time whatever matches */
+{
+    uint8_t d = 0;
+    for (int i = 0; i < 64; i++) d |= (uint8_t)(a[i] ^ b[i]);
+    return d == 0 && a[0];
+}
+
 static void auth_save(void)
 {
-    char txt[160];
-    int n = snprintf(txt, sizeof(txt), "{\"salt\":\"%s\",\"hash\":\"%s\"}", s_salt, s_hash);
+    char txt[176];
+    int n = snprintf(txt, sizeof(txt), "{\"salt\":\"%s\",\"hash\":\"%s\",\"iter\":%lu}", s_salt, s_hash, (unsigned long)s_iter);
     settings_write_file(AUTH_FILE, txt, n);
 }
 
@@ -299,12 +325,13 @@ static void auth_set_password(const char *pw)
 {
     char salt[33], h[65];
     random_hex(salt, 16);
-    if (!hash_pw(salt, pw, h)) {
+    if (!hash_pw(salt, pw, PBKDF2_ITER, h)) {
         ESP_LOGE(TAG, "password hash failed, keeping the old password");
         return;
     }
     strcpy(s_salt, salt);
     strcpy(s_hash, h);
+    s_iter = PBKDF2_ITER;
     s_def_pw = strcmp(pw, DEFAULT_PASS) == 0;
     auth_save();
 }
@@ -320,14 +347,15 @@ static void auth_init(void)
     if (salt && hash && strlen(salt) < sizeof(s_salt) && strlen(hash) == 64) {
         strcpy(s_salt, salt);
         strcpy(s_hash, hash);
+        const cJSON *it = cJSON_GetObjectItem(j, "iter");
+        s_iter = cJSON_IsNumber(it) && it->valuedouble > 0 ? (uint32_t)it->valuedouble : 0;
         char h[65];
-        hash_pw(s_salt, LEGACY_DEFAULT_PASS, h);
-        if (strcmp(h, s_hash) == 0) {
+        if (!s_iter && hash_pw(s_salt, LEGACY_DEFAULT_PASS, 0, h) && hash_eq(h, s_hash)) {
             ESP_LOGW(TAG, "old default password found, switching to the new default");
             auth_set_password(DEFAULT_PASS);
         } else {
-            hash_pw(s_salt, DEFAULT_PASS, h);
-            s_def_pw = strcmp(h, s_hash) == 0;
+            s_def_pw = hash_pw(s_salt, DEFAULT_PASS, s_iter, h) && hash_eq(h, s_hash);
+            if (s_def_pw && !s_iter) auth_set_password(DEFAULT_PASS); /* rehash with PBKDF2 */
         }
     } else {
         auth_set_password(DEFAULT_PASS);
@@ -352,7 +380,13 @@ static bool auth_check_pw(const char *pw)
 {
     char h[65];
     if (strlen(pw) > MAX_PASS) return false;
-    return hash_pw(s_salt, pw, h) && strcmp(h, s_hash) == 0;
+    if (!hash_pw(s_salt, pw, s_iter, h) || !hash_eq(h, s_hash)) return false;
+    if (s_iter != PBKDF2_ITER) { /* SHA-256 from before 0.3.3, or other rounds: store it again now that it is known */
+        bool def = s_def_pw;
+        auth_set_password(pw);
+        s_def_pw = def;
+    }
+    return true;
 }
 
 static sess_t *find_session(httpd_req_t *req)
@@ -392,8 +426,7 @@ static bool token_ok(httpd_req_t *req)
     if (l && l < sizeof(got) && httpd_req_get_hdr_value_str(req, "Authorization", got, sizeof(got)) == ESP_OK) {
         if (strncmp(got, "Bearer ", 7) == 0 && web_token_matches(got + 7)) return true;
     }
-    char q[24];
-    return web_query(req, "token", q, sizeof(q)) && web_token_matches(q);
+    return false; /* not ?token=: a URL ends up in browser history and logs */
 }
 
 /* A host name a browser may use for this speaker: its IP, the setup hotspot's 192.168.4.1, or its name (meowbox-xxxx
@@ -573,18 +606,13 @@ static esp_err_t h_password(httpd_req_t *req)
 /* GET /api/ping: lets the PC agent check that an IP really is a MeowBox, and which one, before using it. */
 static esp_err_t h_ping(httpd_req_t *req)
 {
-    uint8_t m[6];
-    char mac[18];
-    esp_read_mac(m, ESP_MAC_WIFI_STA);
-    snprintf(mac, sizeof(mac), "%02x:%02x:%02x:%02x:%02x:%02x", m[0], m[1], m[2], m[3], m[4], m[5]);
     cJSON *r = cJSON_CreateObject();
     cJSON_AddStringToObject(r, "name", wifi_mgr_ap_ssid());
     cJSON_AddStringToObject(r, "host", wifi_mgr_hostname());
     cJSON_AddStringToObject(r, "ver", esp_app_get_description()->version);
     cJSON_AddNumberToObject(r, "proto", MB_PROTO);
     cJSON_AddNumberToObject(r, "proto_min", MB_PROTO_MIN);
-    cJSON_AddStringToObject(r, "mac", mac); /* for a DHCP reservation on the router */
-    return web_send_json(req, r);
+    return web_send_json(req, r); /* no MAC without a login: /api/status has it */
 }
 
 /* ================= status / config ================= */
@@ -605,6 +633,11 @@ static esp_err_t h_status(httpd_req_t *req)
     cJSON_AddStringToObject(r, "mode", wifi_mgr_mode_str());
     cJSON_AddStringToObject(r, "ssid", ssid);
     cJSON_AddStringToObject(r, "ip", ip);
+    uint8_t m[6];
+    char mac[18];
+    esp_read_mac(m, ESP_MAC_WIFI_STA);
+    snprintf(mac, sizeof(mac), "%02x:%02x:%02x:%02x:%02x:%02x", m[0], m[1], m[2], m[3], m[4], m[5]);
+    cJSON_AddStringToObject(r, "mac", mac); /* for a DHCP reservation on the router */
     cJSON_AddNumberToObject(r, "rssi", rssi);
     cJSON_AddNumberToObject(r, "heap", heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
     cJSON_AddNumberToObject(r, "heap_min", heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL));
@@ -901,8 +934,10 @@ static esp_err_t h_static(httpd_req_t *req)
     httpd_resp_set_type(req, mime(mpath));
     if (strcmp(mime(mpath), "text/html; charset=utf-8") == 0) { /* the page is never shown inside another site */
         httpd_resp_set_hdr(req, "X-Frame-Options", "DENY");
-        httpd_resp_set_hdr(req, "Content-Security-Policy", "frame-ancestors 'none'");
+        httpd_resp_set_hdr(req, "Content-Security-Policy", "frame-ancestors 'none'"); /* the rest: meta tag (build.py) */
+        httpd_resp_set_hdr(req, "Referrer-Policy", "no-referrer");
     }
+    httpd_resp_set_hdr(req, "X-Content-Type-Options", "nosniff");
     if (f.gzip) httpd_resp_set_hdr(req, "Content-Encoding", "gzip");
     return httpd_resp_send(req, (const char *)f.data, f.len);
 }

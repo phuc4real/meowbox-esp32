@@ -311,7 +311,7 @@ btn(t('save'),async()=>{const st=c.st;c=Object.assign(c,await put('/api/config/c
 async function pNotify(){const c=await api('/api/config/notify'),hl=h('ol',{class:'log'}),ex=h('pre'),tk={v:c.token};
 const ti=bind(tk,'v',{type:'password',readOnly:true,style:'font-family:var(--font-data)','aria-label':t('token')});
 const drawEx=()=>{const H=location.host||'meowbox-xxxx.local',T=c.token;tk.v=ti.value=T;ex.textContent=
-`curl -X POST http://${H}/api/notify -H "Authorization: Bearer ${T}" -H "Content-Type: application/json" -d '{"title":"Build xong","text":"esp32 OK","sound":"chime","priority":"normal","duration":10}'\n\ncurl "http://${H}/api/notify?token=${T}&text=Xin%20chao"\n\ncurl -X POST http://${H}/api/notify/audio -H "Authorization: Bearer ${T}" -H "Content-Type: audio/mpeg" --data-binary @tieng.mp3\n\n# PowerShell\nInvoke-RestMethod -Method Post -Uri http://${H}/api/notify -Headers @{Authorization="Bearer ${T}"} -ContentType "application/json; charset=utf-8" -Body '{"text":"Xong"}'`};
+`curl -X POST http://${H}/api/notify -H "Authorization: Bearer ${T}" -H "Content-Type: application/json" -d '{"title":"Build xong","text":"esp32 OK","sound":"chime","priority":"normal","duration":10}'\n\ncurl -X POST http://${H}/api/notify/audio -H "Authorization: Bearer ${T}" -H "Content-Type: audio/mpeg" --data-binary @tieng.mp3\n\n# PowerShell\nInvoke-RestMethod -Method Post -Uri http://${H}/api/notify -Headers @{Authorization="Bearer ${T}"} -ContentType "application/json; charset=utf-8" -Body '{"text":"Xong"}'`};
 const loadH=async()=>{const r=await api('/api/notify/history',{tok:c.token});hl.replaceChildren(...(r.items.length?r.items.map(n=>h('li',{class:n.priority=='high'?'hi':''},h('time',0,fHr(n.ts)),h('span',0,h('b',0,(n.title?n.title+': ':'')+n.text),h('br'),h('small',{class:'muted'},[fT(n.ts),t('pr')[n.priority]||n.priority,t('snd')[n.sound]||n.sound,n.src].join(', '))))):[h('li',{class:'muted'},t('none'))]))};
 const m={title:t('testT'),text:t('testX'),sound:'chime',priority:'normal',duration:c.dur};
 drawEx();loadH();
@@ -359,7 +359,7 @@ if(u.last&&u.last.ver)k.push(h('p',{class:u.last.err?'err':'okc'},u.last.err?t('
 if(u.state=='error'&&u.err)k.push(h('p',{class:'err'},updErr(u.err)));
 if(u.new){updAvail=u.new;const n=(u.notes&&(u.notes[lang]||u.notes.vi))||[];
 k.push(h('div',{class:'upd'},h('b',0,t('updNew',{v:u.new})+(u.date?' ('+u.date+')':'')),n.length?h('ul',0,n.map(x=>h('li',0,x))):null,
-u.page?h('a',{href:u.page,target:'_blank',rel:'noopener',class:'lk'},t('updMore')+' ↗'):null,
+/^https:\/\//.test(u.page||'')?h('a',{href:u.page,target:'_blank',rel:'noopener',class:'lk'},t('updMore')+' ↗'):null,
 u.usb_only?h('p',{class:'err'},t('updUsb')):busy?null:h('p',0,btn(t('updGo'),go,'',t('updGo')))))}
 else if(u.checked&&u.state!='check'){updAvail=null;k.push(h('p',{class:'muted'},t('updNone')))}
 box.replaceChildren(...k);drawNav()};

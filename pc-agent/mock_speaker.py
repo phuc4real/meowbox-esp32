@@ -1,6 +1,6 @@
 """Mock MeowBox for testing the PC agent without hardware.
 
-  python mock_speaker.py [--port 8080] [--token test] [--name MeowBox-MOCK] [--proto 2]
+  python mock_speaker.py [--port 8080] [--token test] [--name MeowBox-MOCK] [--proto 3]
   curl "http://127.0.0.1:8080/mock/cmd?cmd=vol_up"   -> sends a media_cmd to the connected agent
 
 Like the firmware (docs/firmware_v0.2.0.md, 2.4-2.8): GET /api/ping, the hello must carry the token (else
@@ -72,7 +72,7 @@ async def ws_pc(req: web.Request) -> web.WebSocketResponse:
 async def ping(req: web.Request) -> web.Response:
     a = req.app
     return web.json_response({"name": a["name"], "host": a["name"].lower(), "ver": "mock", "proto": a["proto"],
-                              "proto_min": a["proto_min"], "mac": "02:00:00:00:00:01"})
+                              "proto_min": a["proto_min"]})
 
 
 async def theme(req: web.Request) -> web.Response:
@@ -134,8 +134,8 @@ def main() -> None:
     ap.add_argument("--port", type=int, default=8080)
     ap.add_argument("--token", default="test")
     ap.add_argument("--name", default="MeowBox-MOCK")
-    ap.add_argument("--proto", type=int, default=2, help="protocol the mock speaks")
-    ap.add_argument("--proto-min", type=int, default=2, help="oldest agent protocol accepted")
+    ap.add_argument("--proto", type=int, default=3, help="protocol the mock speaks")
+    ap.add_argument("--proto-min", type=int, default=3, help="oldest agent protocol accepted")
     ap.add_argument("--quiet", action="store_true", help="don't print stats messages")
     ap.add_argument("--audio-dir", default=".")
     ap.add_argument("--theme", default="swiss", help="what GET /api/theme answers (swiss, cyberpunk, zen, brutal)")

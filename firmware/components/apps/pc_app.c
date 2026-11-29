@@ -405,6 +405,8 @@ static esp_err_t h_relay_test(httpd_req_t *req)
     snprintf(url, sizeof(url), "http://%s/yt/ping", hp);
     esp_http_client_config_t cfg = {.url = url, .timeout_ms = 3000};
     esp_http_client_handle_t c = esp_http_client_init(&cfg);
+    char auth[48];
+    if (c && radio_relay_auth(url, auth, sizeof(auth))) esp_http_client_set_header(c, "Authorization", auth);
     int64_t t0 = esp_timer_get_time();
     esp_err_t e = c ? esp_http_client_perform(c) : ESP_FAIL;
     int st = c && e == ESP_OK ? esp_http_client_get_status_code(c) : 0;

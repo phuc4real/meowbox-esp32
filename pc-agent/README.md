@@ -9,7 +9,7 @@ A small Windows app that does this for the MeowBox speaker:
 - Turns the speaker's setup Wi-Fi `MeowBox-XXXX` back on (`wifi-setup`).
 - Is the **YouTube relay**: the speaker asks `http://<pc>:8765/yt/stream?url=...`, the agent gets the AAC audio with
   yt-dlp and streams it back like a radio station (no re-encoding, see YouTube below). Only the connected speaker may
-  use the relay; anything else gets 403.
+  use the relay, and only with its notify token (`Authorization: Bearer`, protocol 3): anything else gets 403 / 401.
 - Shows what Claude Code is doing on the speaker's cat screen (Meow Coding, below).
 
 Since 0.3.0 the agent is written in Rust (it was Python up to 0.2.x; `docs/rewrite_pc_agent.md`). Same settings,

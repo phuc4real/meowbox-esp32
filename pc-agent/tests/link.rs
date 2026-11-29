@@ -31,7 +31,7 @@ struct Fake {
 }
 
 async fn ping() -> Json<Value> {
-    Json(json!({"name": "MeowBox-TEST", "host": "meowbox-test", "ver": "test", "proto": 2, "proto_min": 2}))
+    Json(json!({"name": "MeowBox-TEST", "host": "meowbox-test", "ver": "test", "proto": 3, "proto_min": 3}))
 }
 
 async fn ws_pc(State(f): State<Fake>, ws: WebSocketUpgrade) -> impl IntoResponse {
@@ -125,7 +125,7 @@ async fn hello_stats_media_and_commands() {
 
     let hello = next_of(&mut rx, "hello").await;
     assert_eq!(hello["token"], "secret");
-    assert_eq!(hello["proto"], 2);
+    assert_eq!(hello["proto"], 3);
     assert_eq!(hello["ver"], meowbox_agent::VERSION);
     assert!(hello.get("take").is_none());
     assert!(!hello["name"].as_str().unwrap().is_empty());

@@ -2,7 +2,7 @@
 """Poll GET /api/debug on the speaker, log memory and per-task numbers to CSV, print a summary at the end.
 
 Usage:
-  python tools/memwatch.py --host 192.168.1.130 --pass <web password> [--every 10] [--minutes 30] [--out perf.csv]
+  python tools/memwatch.py --host 192.168.1.50 --pass <web password> [--every 10] [--minutes 30] [--out perf.csv]
   MEOWBOX_PASS=<web password> python tools/memwatch.py --host meowbox-1a2b.local
 
 Ctrl+C stops early and still prints the summary. Stdlib only. See docs/firmware_v0.2.0.md, section 5.1.

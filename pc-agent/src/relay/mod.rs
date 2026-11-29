@@ -15,7 +15,8 @@ use crate::tools::{ffmpeg, ytdlp};
 use axum::Router;
 use axum::body::{Body, Bytes};
 use axum::extract::{ConnectInfo, Query, State};
-use axum::http::{HeaderName, HeaderValue, StatusCode};
+use axum::http::header::AUTHORIZATION;
+use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use job::Job;
@@ -37,14 +38,21 @@ pub type Toast = Arc<dyn Fn(crate::state::ToastKind, String) + Send + Sync>;
 pub struct Ctx {
     /// IPs that may use the relay: the connected speaker, plus one being tested by the connect wizard.
     pub allowed: Arc<dyn Fn() -> HashSet<String> + Send + Sync>,
+    /// The speaker's notify token: every call must carry it as "Authorization: Bearer" (protocol 3), so a host that
+    /// takes over the speaker's IP still can't make this PC run yt-dlp.
+    pub token: Arc<dyn Fn() -> String + Send + Sync>,
     /// Short messages for the tray ("downloading ffmpeg").
     pub toast: Toast,
     cache: Arc<yt::InfoCache>,
 }
 
 impl Ctx {
-    pub fn new(allowed: Arc<dyn Fn() -> HashSet<String> + Send + Sync>, toast: Toast) -> Self {
-        Self { allowed, toast, cache: Arc::default() }
+    pub fn new(
+        allowed: Arc<dyn Fn() -> HashSet<String> + Send + Sync>,
+        token: Arc<dyn Fn() -> String + Send + Sync>,
+        toast: Toast,
+    ) -> Self {
+        Self { allowed, token, toast, cache: Arc::default() }
     }
 }
 
@@ -64,13 +72,19 @@ fn fail(code: StatusCode, text: impl Into<String>) -> Fail {
 
 type Q = Query<HashMap<String, String>>;
 
-fn guard(ctx: &Ctx, addr: SocketAddr, path: &str) -> Result<(), Fail> {
+fn guard(ctx: &Ctx, addr: SocketAddr, headers: &HeaderMap, path: &str) -> Result<(), Fail> {
     let ip = addr.ip().to_string();
-    if (ctx.allowed)().contains(&ip) {
-        return Ok(());
+    if !(ctx.allowed)().contains(&ip) {
+        tracing::warn!("relay: refused {ip} {path} (not the connected speaker)");
+        return Err(fail(StatusCode::FORBIDDEN, "MeowBox relay: only the connected speaker may use it"));
     }
-    tracing::warn!("relay: refused {ip} {path} (not the connected speaker)");
-    Err(fail(StatusCode::FORBIDDEN, "MeowBox relay: only the connected speaker may use it"))
+    let token = (ctx.token)();
+    let got = headers.get(AUTHORIZATION).and_then(|v| v.to_str().ok()).and_then(|v| v.strip_prefix("Bearer "));
+    if token.is_empty() || !got.is_some_and(|g| crate::ct_eq(g.as_bytes(), token.as_bytes())) {
+        tracing::warn!("relay: refused {ip} {path} (no or wrong token)");
+        return Err(fail(StatusCode::UNAUTHORIZED, "MeowBox relay: wrong token"));
+    }
+    Ok(())
 }
 
 fn checked_url(q: &Q) -> Result<String, Fail> {
@@ -138,8 +152,13 @@ async fn resolve_video(ctx: &Ctx, url: &str, index: Option<usize>) -> Result<(Va
     Ok((v, Some((i, entries.len()))))
 }
 
-async fn yt_info(State(ctx): State<Ctx>, ConnectInfo(addr): ConnectInfo<SocketAddr>, q: Q) -> Result<Response, Fail> {
-    guard(&ctx, addr, "/yt/info")?;
+async fn yt_info(
+    State(ctx): State<Ctx>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    q: Q,
+) -> Result<Response, Fail> {
+    guard(&ctx, addr, &headers, "/yt/info")?;
     let url = checked_url(&q)?;
     let info = ytjson(&ctx, &url, false).await?;
     let pick = |a: &str, b: &str| info.get(a).filter(|v| !v.is_null() && v != &&json!("")).or(info.get(b)).cloned();
@@ -162,8 +181,12 @@ async fn yt_info(State(ctx): State<Ctx>, ConnectInfo(addr): ConnectInfo<SocketAd
     Ok(axum::Json(res).into_response())
 }
 
-async fn yt_ping(State(ctx): State<Ctx>, ConnectInfo(addr): ConnectInfo<SocketAddr>) -> Result<Response, Fail> {
-    guard(&ctx, addr, "/yt/ping")?;
+async fn yt_ping(
+    State(ctx): State<Ctx>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+) -> Result<Response, Fail> {
+    guard(&ctx, addr, &headers, "/yt/ping")?;
     Ok(axum::Json(json!({"ok": true})).into_response())
 }
 
@@ -273,8 +296,13 @@ fn header_value(v: &str) -> HeaderValue {
 /// yt-dlp downloads (it handles YouTube's throttling, retries and link refresh) and writes to stdout; the relay only
 /// changes the container. Video: m4a → ADTS, no ffmpeg. Live: yt-dlp + ffmpeg copy the AAC into MPEG-TS (ffmpeg
 /// downloaded on first use). A video without AAC (rare): ffmpeg encodes AAC.
-async fn yt_stream(State(ctx): State<Ctx>, ConnectInfo(addr): ConnectInfo<SocketAddr>, q: Q) -> Result<Response, Fail> {
-    guard(&ctx, addr, "/yt/stream")?;
+async fn yt_stream(
+    State(ctx): State<Ctx>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    q: Q,
+) -> Result<Response, Fail> {
+    guard(&ctx, addr, &headers, "/yt/stream")?;
     let url = checked_url(&q)?;
     let index =
         q.get("index").filter(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())).and_then(|s| s.parse().ok());
@@ -440,4 +468,36 @@ pub async fn start(port: u16, ctx: Ctx) -> std::io::Result<SocketAddr> {
     });
     tracing::info!("YouTube relay on http://0.0.0.0:{port}/yt/stream?url=...");
     Ok(addr)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ctx(token: &'static str) -> Ctx {
+        Ctx::new(
+            Arc::new(|| HashSet::from(["192.168.1.50".to_owned()])),
+            Arc::new(move || token.to_owned()),
+            Arc::new(|_, _| {}),
+        )
+    }
+
+    fn bearer(t: &str) -> HeaderMap {
+        let mut h = HeaderMap::new();
+        h.insert(AUTHORIZATION, HeaderValue::from_str(&format!("Bearer {t}")).unwrap());
+        h
+    }
+
+    #[test]
+    fn guard_wants_the_speaker_ip_and_its_token() {
+        let speaker: SocketAddr = "192.168.1.50:5000".parse().unwrap();
+        let other: SocketAddr = "192.168.1.66:5000".parse().unwrap();
+        let c = ctx("tok123");
+        assert!(guard(&c, speaker, &bearer("tok123"), "/yt/ping").is_ok());
+        assert_eq!(guard(&c, other, &bearer("tok123"), "/yt/ping").unwrap_err().0, StatusCode::FORBIDDEN);
+        assert_eq!(guard(&c, speaker, &HeaderMap::new(), "/yt/ping").unwrap_err().0, StatusCode::UNAUTHORIZED);
+        assert_eq!(guard(&c, speaker, &bearer("tok12"), "/yt/ping").unwrap_err().0, StatusCode::UNAUTHORIZED);
+        // no token configured yet: nobody gets in
+        assert_eq!(guard(&ctx(""), speaker, &bearer(""), "/yt/ping").unwrap_err().0, StatusCode::UNAUTHORIZED);
+    }
 }

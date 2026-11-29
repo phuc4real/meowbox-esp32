@@ -25,8 +25,14 @@ pub mod win;
 use std::path::PathBuf;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
-/// Speaker <-> agent protocol, see MB_PROTO in firmware/components/net/include/net.h (2: token in hello).
-pub const PROTO: u32 = 2;
+/// Speaker <-> agent protocol, see MB_PROTO in firmware/components/net/include/net.h (2: token in hello; 3: the relay
+/// asks the speaker for the token too).
+pub const PROTO: u32 = 3;
+
+/// Compare secrets in the same time whatever matches.
+pub fn ct_eq(a: &[u8], b: &[u8]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
 pub const REPO: &str = "phuc4real/meowbox-esp32";
 
 fn env_dir(var: &str) -> PathBuf {

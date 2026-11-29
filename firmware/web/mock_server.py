@@ -88,7 +88,7 @@ def merge(dst, src, keys):
 def status():
     left = max(0, int(S["sleep_end"] - time.time())) if S["sleep_end"] else 0
     return {"ver": "0.1.0-mock", "build": "2026-11-22 10:00", "up": int(time.time() - BOOT),
-            "mode": "sta", "ssid": S["wifi"]["cur"], "ip": "192.168.1.50", "mac": "02:00:00:00:00:01", "rssi": random.randint(-70, -50),
+            "mode": "sta", "ssid": S["wifi"]["cur"], "ip": "192.168.1.50", "mac": "02:00:00:00:00:01", "elf": "3fa2c91d0", "bat_mv": 3912, "bat_eta": 214, "rssi": random.randint(-70, -50),
             "bat": 78, "chg": True, "usb": True,
             "heap": random.randint(130000, 150000), "heap_min": 98304, "psram": 6815744, "psram_tot": 8388608,
             "time": int(time.time()), "vol": S["radio"]["vol"], "sleep": left, "pc": True, "def_pw": S["def_pw"],
@@ -497,7 +497,8 @@ class H(BaseHTTPRequestHandler):
                 for s in st:
                     need(isinstance(s.get("id"), int) and 0 < s["id"] < 65536 and s["id"] not in ids)
                     need(s.get("type") in ("stream", "hls", "youtube"))
-                    need(0 < len(str(s.get("name", ""))) <= 48 and 0 < len(str(s.get("url", ""))) <= 256)
+                    url_max = 120 if s["type"] == "youtube" else 400  # firmware: the player opens <= 512 bytes
+                    need(0 < len(str(s.get("name", ""))) <= 48 and 0 < len(str(s.get("url", ""))) <= url_max)
                     need(re.match(r"https?://", str(s["url"]), re.I))
                     ids.add(s["id"])
                     clean.append({k: s[k] for k in ("id", "name", "url", "type")})
@@ -611,12 +612,13 @@ class H(BaseHTTPRequestHandler):
                     elif "night" in b:
                         tmp["night_mode"] = "auto" if tmp["night"] else "off"
                 if g == "weather":
-                    need(-90 <= tmp["lat"] <= 90 and -180 <= tmp["lon"] <= 180 and tmp["unit"] in ("c", "f"))
+                    need(-90 <= tmp["lat"] <= 90 and -180 <= tmp["lon"] <= 180 and tmp["unit"] in ("c", "f")
+                         and len(str(tmp["name"]).encode()) <= 64)
                     f = (lambda c: c * 9 / 5 + 32) if tmp["unit"] == "f" else (lambda c: c)  # like the device
                     tmp["now"] = {"t": round(f(random.uniform(18, 33)), 1), "code": random.choice([0, 1, 3, 61, 80, 95]),
                                   "hi": round(f(31)), "lo": round(f(22)), "at": int(time.time())}
                 if g == "pc":
-                    need(0 < tmp["port"] < 65536)
+                    need(0 < tmp["port"] < 65536 and len(tmp["host"]) <= 47 and re.fullmatch(r"[A-Za-z0-9.-]*", tmp["host"]))
                 S[g] = tmp
                 return self.send_json(out())
 

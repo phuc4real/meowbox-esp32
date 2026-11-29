@@ -26,7 +26,7 @@ static ui_overlay_cb_t s_ov_cb;
 static bool s_ov_sticky; /* the current card refuses to be replaced (ui_overlay_set_sticky) */
 static void *s_ov_arg;
 static volatile bool s_wake_req, s_rebuild_req;
-static volatile int64_t s_force_until;
+static _Atomic int64_t s_force_until; /* set from any task (ui_force_bright), read by LVGL */
 static volatile bool s_asleep; /* screen sleep: backlight and panel off, LVGL drawing paused */
 static bool s_built_night;     /* palette the tiles were last built with (set by ui_build_all, boot included) */
 static lv_timer_t *s_ui_tmr;

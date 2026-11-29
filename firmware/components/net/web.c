@@ -37,7 +37,10 @@ static const char *TAG = "web";
 static httpd_handle_t s_srv;
 static web_json_hook_t s_status_hook;
 static struct { char group[12]; web_json_hook_t hook; } s_cfg_hooks[8];
-static struct { char group[12]; web_put_hook_t hook; } s_put_hooks[4];
+static struct {
+    char group[12];
+    web_put_hook_t hook;
+} s_put_hooks[8];
 
 /* ================= helpers ================= */
 esp_err_t web_send_json(httpd_req_t *req, cJSON *json)
@@ -149,6 +152,23 @@ bool web_query(httpd_req_t *req, const char *key, char *out, size_t len)
 }
 
 void web_set_status_hook(web_json_hook_t hook) { s_status_hook = hook; }
+
+bool web_num_ok(const cJSON *o, const char *key, double lo, double hi, bool need)
+{
+    const cJSON *v = cJSON_GetObjectItem(o, key);
+    if (!v) return !need;
+    return cJSON_IsNumber(v) && v->valuedouble >= lo && v->valuedouble <= hi;
+}
+bool web_bool_ok(const cJSON *o, const char *key)
+{
+    const cJSON *v = cJSON_GetObjectItem(o, key);
+    return !v || cJSON_IsBool(v);
+}
+bool web_str_ok(const cJSON *o, const char *key, size_t max)
+{
+    const cJSON *v = cJSON_GetObjectItem(o, key);
+    return !v || (cJSON_IsString(v) && strlen(v->valuestring) <= max);
+}
 
 void web_set_put_hook(const char *group, web_put_hook_t hook)
 {
@@ -745,7 +765,7 @@ static esp_err_t h_cfg_put(httpd_req_t *req)
     if (strcmp(g, "wifi") == 0) {
         r = wifi_mgr_set_config(j);
     } else {
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < (int)(sizeof(s_put_hooks) / sizeof(s_put_hooks[0])); i++) {
             if (s_put_hooks[i].hook && strcmp(s_put_hooks[i].group, g) == 0 && !s_put_hooks[i].hook(j)) {
                 cJSON_Delete(j);
                 return web_send_err(req, 400, "bad_value");
@@ -837,7 +857,27 @@ static esp_err_t h_factory(httpd_req_t *req)
     return ESP_OK;
 }
 
+static web_ota_gate_fn s_ota_gate;
+static void (*s_ota_busy)(bool on);
+void web_set_ota_gate(web_ota_gate_fn gate, void (*busy)(bool on))
+{
+    s_ota_gate = gate;
+    s_ota_busy = busy;
+}
+
+static esp_err_t ota_upload(httpd_req_t *req);
 static esp_err_t h_ota(httpd_req_t *req)
+{
+    /* not next to an update from GitHub (both write the same slot), not on a low battery */
+    const char *no = s_ota_gate ? s_ota_gate() : NULL;
+    if (no) return web_send_err(req, 409, no);
+    if (s_ota_busy) s_ota_busy(true);
+    esp_err_t r = ota_upload(req);
+    if (s_ota_busy) s_ota_busy(false);
+    return r;
+}
+
+static esp_err_t ota_upload(httpd_req_t *req)
 {
     const esp_partition_t *part = esp_ota_get_next_update_partition(NULL);
     if (!part) return web_send_err(req, 500, "busy");

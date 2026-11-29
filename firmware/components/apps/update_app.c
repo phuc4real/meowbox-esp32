@@ -45,6 +45,7 @@ static const char *const STATE_STR[] = {"idle", "check", "download", "verify", "
 static SemaphoreHandle_t s_lock;
 static volatile ustate_t s_state;
 static volatile int s_pct;
+static volatile bool s_upload;         /* a firmware file is being written through POST /api/ota */
 static char s_err[24];                 /* last check/install error */
 EXT_RAM_BSS_ATTR static struct {       /* PSRAM: internal RAM is scarce */
     bool valid;                        /* a manifest has been read */
@@ -332,7 +333,7 @@ static esp_err_t h_install(httpd_req_t *req)
     char v[24];
     snprintf(v, sizeof(v), "%s", ver ? ver : "");
     cJSON_Delete(j);
-    if (s_state == U_CHECK || s_state == U_DOWNLOAD || s_state == U_VERIFY || s_state == U_REBOOT)
+    if (s_upload || s_state == U_CHECK || s_state == U_DOWNLOAD || s_state == U_VERIFY || s_state == U_REBOOT)
         return web_send_err(req, 409, "busy");
     if (!newer() || strcmp(v, s_m.ver) != 0) return web_send_err(req, 409, "stale");
     if (s_m.too_old) return web_send_err(req, 409, "usb_only");
@@ -373,11 +374,20 @@ static void auto_tick(void *arg)
     }
 }
 
-bool update_busy(void) { return s_state == U_DOWNLOAD || s_state == U_VERIFY || s_state == U_REBOOT; }
+bool update_busy(void) { return s_upload || s_state == U_DOWNLOAD || s_state == U_VERIFY || s_state == U_REBOOT; }
+
+static const char *ota_gate(void)
+{
+    if (update_busy()) return "busy"; /* a check (only reads the manifest) may run meanwhile */
+    if (battery_pct() < MIN_BATTERY && !battery_on_usb_sure()) return "low_battery";
+    return NULL;
+}
+static void ota_busy(bool on) { s_upload = on; }
 
 void update_app_init(void)
 {
     s_lock = xSemaphoreCreateMutex();
+    web_set_ota_gate(ota_gate, ota_busy);
     /* outcome of an install started before this boot */
     size_t n = 0;
     char *p = settings_read_file(PENDING_FILE, &n);

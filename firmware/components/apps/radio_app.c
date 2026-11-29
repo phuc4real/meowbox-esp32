@@ -101,6 +101,14 @@ static bool is_http_url(const char *url)
     return url && (strncasecmp(url, "http://", 7) == 0 || strncasecmp(url, "https://", 8) == 0);
 }
 
+/* What the player can open (512 bytes): a YouTube link is sent URL-encoded (up to 3x) through the relay, so 120. */
+#define STATION_URL_MAX 400
+#define YOUTUBE_URL_MAX 120
+static bool url_fits(const char *url, const char *type)
+{
+    return url && strlen(url) <= (type && strcmp(type, "youtube") == 0 ? YOUTUBE_URL_MAX : STATION_URL_MAX);
+}
+
 /* Build the URL the player should open. Returns false if the URL is not http(s) or a YouTube station has no relay. */
 static bool station_url(const cJSON *st, char *out, size_t len)
 {
@@ -134,7 +142,7 @@ static cJSON *find_station(cJSON *cfg, int id, int *index)
     return NULL;
 }
 
-/* returns 0 ok, -1 not found, -2 needs relay */
+/* returns 0 ok, -1 not found, -2 needs relay, -3 the player refused the URL */
 int radio_play_id(int id)
 {
     cJSON *cfg = settings_get("radio");
@@ -147,7 +155,10 @@ int radio_play_id(int id)
         const char *name = cJSON_GetStringValue(cJSON_GetObjectItem(st, "name"));
         int sid = cJSON_GetObjectItem(st, "id")->valueint;
         if (station_url(st, url, sizeof(url))) {
-            player_play(url, name, sid);
+            if (player_play(url, name, sid) != ESP_OK) {
+                cJSON_Delete(cfg);
+                return -3; /* too long for the player: was ignored while the API said ok */
+            }
             cJSON *p = cJSON_CreateObject();
             cJSON_AddNumberToObject(p, "last", sid);
             settings_update("radio", p);
@@ -450,15 +461,15 @@ static esp_err_t h_play(httpd_req_t *req)
     else if (!strcmp(cmd, "play")) {
         cJSON *id = cJSON_GetObjectItem(j, "id");
         const char *url = cJSON_GetStringValue(cJSON_GetObjectItem(j, "url"));
-        if (url && !is_http_url(url)) rc = -3;
+        if (url && (!is_http_url(url) || !url_fits(url, strstr(url, "youtu") ? "youtube" : "stream"))) rc = -3;
         else if (url) {
             const char *nm = cJSON_GetStringValue(cJSON_GetObjectItem(j, "name"));
             cJSON *tmp = cJSON_CreateObject();
             cJSON_AddStringToObject(tmp, "url", url);
             cJSON_AddStringToObject(tmp, "type", strstr(url, "youtu") ? "youtube" : "stream");
             char u[600];
-            if (station_url(tmp, u, sizeof(u))) player_play(u, nm ? nm : url, 0);
-            else rc = -2;
+            if (!station_url(tmp, u, sizeof(u))) rc = -2;
+            else if (player_play(u, nm ? nm : url, 0) != ESP_OK) rc = -3;
             cJSON_Delete(tmp);
         } else {
             rc = radio_play_id(cJSON_IsNumber(id) ? id->valueint : 0);
@@ -520,7 +531,8 @@ static bool radio_put_hook(cJSON *body)
     if (!st) return true;
     if (!cJSON_IsArray(st)) return false;
     cJSON_ArrayForEach(it, st) {
-        if (!is_http_url(cJSON_GetStringValue(cJSON_GetObjectItem(it, "url")))) return false;
+        const char *url = cJSON_GetStringValue(cJSON_GetObjectItem(it, "url"));
+        if (!is_http_url(url) || !url_fits(url, cJSON_GetStringValue(cJSON_GetObjectItem(it, "type")))) return false;
         if (!cJSON_IsNumber(cJSON_GetObjectItem(it, "id"))) return false;
     }
     return true;

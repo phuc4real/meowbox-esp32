@@ -186,7 +186,7 @@ const ul=h('ol',{class:'list'}),cnt=h('span',{class:'muted'}),right=h('section',
 const save=async()=>{Object.assign(c,await put('/api/config/radio',{st:c.st}));toast(t('saved'))};
 const has=u=>c.st.some(s=>s.url==u);
 const addSt=async s=>{if(c.st.length>=(c.max||50))return toast(t('full'),1);s.id=c.st.reduce((m,x)=>Math.max(m,x.id),0)+1;s.name=s.name.slice(0,48);c.st.push(s);await save();draw()};
-const edit=async s=>{const r=await askForm(s?t('edit'):t('addSt'),[['name',t('name'),{value:s?s.name:'',required:true,maxLength:48}],['url',t('url'),{value:s?s.url:'',required:true,type:'url'}],['type',t('type'),{tag:'select',opts:stTypes,value:s?s.type:'stream'}]]);
+const edit=async s=>{const r=await askForm(s?t('edit'):t('addSt'),[['name',t('name'),{value:s?s.name:'',required:true,maxLength:48}],['url',t('url'),{value:s?s.url:'',required:true,type:'url',maxLength:400}],['type',t('type'),{tag:'select',opts:stTypes,value:s?s.type:'stream'}]]);
 if(!r)return;if(s){Object.assign(s,r);await save();draw()}else await addSt(r);show('list')};
 const isNow=s=>st.play&&st.play.id==s.id&&st.play.st!='stop';
 // stream numbers under the playing station + a hint when something is off (docs/firmware_v0.2.0.md, 4.3)
@@ -221,7 +221,7 @@ api('/api/config/pc',{quiet:1}).then(p=>{pcl.textContent=t('ytHint')+' '+t('nPc'
 const yt=h('form',{onsubmit:async e=>{e.preventDefault();
 if(!/^(https?:\/\/)?((www|m|music)\.)?(youtube\.com\/(watch|playlist|live|shorts|@)|youtu\.be\/)/i.test(y.url.trim()))return toast(t('ytBad'),1);
 let u=y.url.trim();if(!/^https?:/i.test(u))u='https://'+u;await addSt({name:y.name.trim()||'YouTube',url:u,type:'youtube'});e.target.reset();y.url=y.name=''}},
-fld(t('ytAdd'),bind(y,'url',{type:'url',placeholder:'https://www.youtube.com/@LofiGirl/live',required:true})),fld(t('ytName'),bind(y,'name',{maxLength:48,placeholder:'Lofi Girl'})),pcl,h('button',{style:'align-self:flex-start'},t('ytSave')));
+fld(t('ytAdd'),bind(y,'url',{type:'url',maxLength:120,placeholder:'https://www.youtube.com/@LofiGirl/live',required:true})),fld(t('ytName'),bind(y,'name',{maxLength:48,placeholder:'Lofi Girl'})),pcl,h('button',{style:'align-self:flex-start'},t('ytSave')));
 const v={vol:c.vol},vol=bind(v,'vol',{type:'range',min:0,max:100}),vb=h('b',0,c.vol);vol.addEventListener('input',()=>vb.textContent=vol.value);vol.onchange=()=>radio({cmd:'vol',vol:v.vol});
 let left=sl0.left,picked=0;const lt=h('span',{class:'muted'}),chips=h('div',{class:'chips'});
 const drawS=()=>{lt.textContent=left>0?t('left')+' '+fMS(left):t('off');chips.replaceChildren(...[15,30,60,90].map(m=>btn(m+"'",()=>setS(m),left>0&&picked==m?'on':'ghost',m+' '+t('min'))),btn(t('cancel'),()=>setS(0),'ghost'))};

@@ -451,7 +451,7 @@ static void fetch_task(void *arg)
     snprintf(url, URL_MAX, "%s", s_url);
     xSemaphoreGive(s_lock);
 
-    int retries = 0;
+    int retries = 0, hops = 0; /* hops: playlists followed; one that points at itself looped forever */
     while (alive(gen) && retries < 8) {
         int status = 0;
         int64_t clen = 0;
@@ -484,6 +484,10 @@ static void fetch_task(void *arg)
                     free(txt);
                     if (!ok) break;
                     char abs[URL_MAX];
+                    if (++hops > 5) {
+                        set_err(gen, "playlist", 0);
+                        break;
+                    }
                     resolve_url(url, next, abs, sizeof(abs));
                     snprintf(url, URL_MAX, "%s", abs);
                     ESP_LOGI(TAG, "playlist -> %s", url);
@@ -550,6 +554,12 @@ static void decode_task(void *arg)
     uint8_t *in = heap_caps_malloc(IN_CAP, MALLOC_CAP_SPIRAM); /* compressed input, read sequentially: PSRAM is fine */
     uint32_t out_cap = 16384;
     uint8_t *out = heap_caps_malloc(out_cap, MALLOC_CAP_SPIRAM);
+    while (!in || !out) { /* boot-time PSRAM: practically never, but decoding into NULL would crash */
+        ESP_LOGE(TAG, "decoder buffers: no memory, retrying");
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        if (!in) in = heap_caps_malloc(IN_CAP, MALLOC_CAP_SPIRAM);
+        if (!out) out = heap_caps_malloc(out_cap, MALLOC_CAP_SPIRAM);
+    }
     uint32_t cur_gen = 0;
     esp_audio_simple_dec_handle_t dec = NULL;
     int in_len = 0;
@@ -652,9 +662,17 @@ static void decode_task(void *arg)
         esp_audio_simple_dec_out_t o = {.buffer = out, .len = out_cap};
         esp_audio_err_t r = esp_audio_simple_dec_process(dec, &raw, &o);
         if (r == ESP_AUDIO_ERR_BUFF_NOT_ENOUGH) {
-            out_cap = o.needed_size + 1024;
+            uint8_t *bigger = heap_caps_malloc(o.needed_size + 1024, MALLOC_CAP_SPIRAM);
+            if (!bigger) { /* keep the old buffer: freeing it first left NULL to decode into */
+                ESP_LOGE(TAG, "decoder needs %lu bytes: no memory", (unsigned long)o.needed_size);
+                set_state(PLAYER_ERR);
+                in_len = 0;
+                vTaskDelay(pdMS_TO_TICKS(200));
+                continue;
+            }
             free(out);
-            out = heap_caps_malloc(out_cap, MALLOC_CAP_SPIRAM);
+            out = bigger;
+            out_cap = o.needed_size + 1024;
             continue;
         }
         if (raw.consumed > 0) {
@@ -697,9 +715,10 @@ static void mem_task(void *arg)
 {
     uint32_t gen = (uint32_t)(uintptr_t)arg;
     xSemaphoreTake(s_lock, portMAX_DELAY);
-    uint8_t *d = s_mem;
+    /* only the buffer of this play: an older task that starts late must not take (and drop) a newer one */
+    uint8_t *d = gen == s_gen ? s_mem : NULL;
     size_t n = s_mem_len;
-    s_mem = NULL;
+    if (d) s_mem = NULL;
     xSemaphoreGive(s_lock);
     if (d) {
         rb_put(gen, d, n);
@@ -819,6 +838,10 @@ int player_id(void) { return s_id; }
 
 void player_name(char *buf, size_t len)
 {
+    if (!s_lock) { /* /api/status during boot, before player_init() */
+        if (len) buf[0] = 0;
+        return;
+    }
     xSemaphoreTake(s_lock, portMAX_DELAY);
     snprintf(buf, len, "%s", s_name);
     xSemaphoreGive(s_lock);
@@ -826,6 +849,10 @@ void player_name(char *buf, size_t len)
 
 void player_title(char *buf, size_t len)
 {
+    if (!s_lock) { /* /api/status during boot, before player_init() */
+        if (len) buf[0] = 0;
+        return;
+    }
     xSemaphoreTake(s_lock, portMAX_DELAY);
     snprintf(buf, len, "%s", s_title);
     xSemaphoreGive(s_lock);

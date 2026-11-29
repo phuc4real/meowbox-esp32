@@ -2,6 +2,7 @@
 #include "apps.h"
 
 #include <stdio.h>
+#include <ctype.h>
 #include <string.h>
 #include <stdlib.h>
 #include "freertos/FreeRTOS.h"
@@ -26,7 +27,7 @@ typedef struct {
 static pc_data_t s_d;
 static SemaphoreHandle_t s_lock;
 static volatile int s_fd = -1;
-static volatile int64_t s_last_us;
+static _Atomic int64_t s_last_us; /* written by httpd, read by the LVGL tick: two words, so atomic */
 static char s_peer[16];
 static char s_agent_name[32], s_agent_ver[16]; /* from hello */
 static int s_agent_proto = -1;
@@ -438,8 +439,19 @@ static void pc_cfg_hook(cJSON *doc)
     cJSON_AddNumberToObject(st, "seen", s_last_us ? (double)((esp_timer_get_time() - s_last_us) / 1000000) : -1);
 }
 
+/* PUT /api/config/pc: host goes into the relay URL "http://host:port/yt/...": a name or address, 47 bytes at most */
+static bool pc_put_hook(cJSON *b)
+{
+    const char *h = cJSON_GetStringValue(cJSON_GetObjectItem(b, "host"));
+    if (cJSON_GetObjectItem(b, "host") && (!h || strlen(h) > 47)) return false;
+    for (const char *c = h; c && *c; c++)
+        if (!isalnum((unsigned char)*c) && *c != '.' && *c != '-') return false;
+    return web_num_ok(b, "port", 1, 65535, false) && web_bool_ok(b, "auto");
+}
+
 void pc_app_init(void)
 {
+    web_set_put_hook("pc", pc_put_hook);
     s_lock = xSemaphoreCreateMutex();
     ui_register_builder(UI_TILE_PC, pc_build);
     lv_timer_create(pc_tick, 500, NULL);

@@ -80,7 +80,7 @@ try:
 
     print("status")
     c, j = req("GET", "/api/status")
-    check("status shape", c == 200 and keys(j, "ver", "build", "up", "mode", "ssid", "ip", "rssi", "bat", "chg", "usb",
+    check("status shape", c == 200 and keys(j, "ver", "build", "elf", "up", "mode", "ssid", "ip", "mac", "rssi", "bat", "chg", "usb", "bat_mv", "bat_eta",
                                              "heap", "heap_min", "psram", "psram_tot", "time", "vol", "sleep", "pc", "def_pw", "play")
           and keys(j["play"], "st", "id", "name", "title"))
 
@@ -102,6 +102,8 @@ try:
     check("radio put non-http url -> 400", req("PUT", "/api/config/radio", {"st": st + [bad]})[0] == 400)
     no_id = {k: v for k, v in st[0].items() if k != "id"}
     check("radio put station without id -> 400", req("PUT", "/api/config/radio", {"st": st + [no_id]})[0] == 400)
+    long_yt = {"id": 999, "name": "x", "url": "https://www.youtube.com/watch?v=" + "a" * 100, "type": "youtube"}
+    check("radio put too long YouTube url -> 400", req("PUT", "/api/config/radio", {"st": st + [long_yt]})[0] == 400)
     for b in ({"cmd": "play", "id": 9}, {"cmd": "play"}, {"cmd": "play", "url": "http://a/b", "name": "P"},
               {"cmd": "next"}, {"cmd": "prev"}, {"cmd": "vol", "vol": 55}, {"cmd": "stop"}):
         c, j = req("POST", "/api/radio/play", b)
@@ -161,6 +163,7 @@ try:
     c, j = req("PUT", "/api/config/cat", {"name": "Mun", "fur": "black", "clap": False, "show": False, "snd": True}); check("cat put", j["fur"] == "black" and j["clap"] is False and j["show"] is False and "st" in j)
     c, j = req("GET", "/api/config/pc"); check("pc get", keys(j, "host", "port", "auto", "st") and keys(j["st"], "on", "name", "ip", "ver", "seen"))
     c, j = req("PUT", "/api/config/pc", {"host": "10.0.0.2", "port": 9000, "auto": False}); check("pc put", j["port"] == 9000)
+    check("pc put host with a path -> 400", req("PUT", "/api/config/pc", {"host": "10.0.0.2/x?"})[0] == 400)
     c, n = req("GET", "/api/config/notify"); check("notify cfg", keys(n, "token", "dur", "vol", "quiet_low"))
     c, j = req("PUT", "/api/config/notify", {"dur": 12}); check("notify cfg put", j["dur"] == 12)
     c, j = req("PUT", "/api/config/notify", {"regen": True}); check("token regen", j["token"] != n["token"] and len(j["token"]) == 16)

@@ -75,6 +75,11 @@ cJSON *web_read_json(httpd_req_t *req);     /* NULL + error already sent on fail
  * It retries receive timeouts until the deadline (5 s + 1 s per 16 KB), so a stalled or trickling client cannot hold
  * the web server; returns the bytes read, or <= 0 on error (HTTPD_SOCK_ERR_TIMEOUT once the deadline passed). */
 int64_t web_body_deadline(httpd_req_t *req);
+
+/* POST /api/ota asks gate() first: NULL to go on, else an error code sent as 409 ("busy", "low_battery"). busy(true)
+ * while the upload writes flash, busy(false) after (the update app registers both). */
+typedef const char *(*web_ota_gate_fn)(void);
+void web_set_ota_gate(web_ota_gate_fn gate, void (*busy)(bool on));
 int web_recv(httpd_req_t *req, char *buf, size_t len, int64_t deadline);
 bool web_query(httpd_req_t *req, const char *key, char *out, size_t len); /* URL-decoded */
 
@@ -85,6 +90,10 @@ void web_set_config_hook(const char *group, web_json_hook_t hook);  /* adds read
 /* Validates/normalises a PUT body before it is stored; return false to reject with 400 bad_value. */
 typedef bool (*web_put_hook_t)(cJSON *body);
 void web_set_put_hook(const char *group, web_put_hook_t hook);
+/* For put hooks: the key is absent (when !need), or a number in [lo, hi] / a bool / a string of at most max bytes. */
+bool web_num_ok(const cJSON *o, const char *key, double lo, double hi, bool need);
+bool web_bool_ok(const cJSON *o, const char *key);
+bool web_str_ok(const cJSON *o, const char *key, size_t max);
 
 #ifdef __cplusplus
 }

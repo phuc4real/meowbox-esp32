@@ -313,6 +313,9 @@ static void early_warning(bool chg)
         s_warn_n = 0;
         return;
     }
+    /* the voltage trend needs VT_MIN samples (~6 min) to see a charge, and the charge pin stays low while charging:
+     * after a low-battery wake on USB the reminder came while it was charging */
+    if (s_vtn < VT_MIN) return;
     if (s_warned || pct > LOW_PCT || ++s_warn_n < 2) return;
     s_warned = true;
     char title[48];
@@ -508,11 +511,12 @@ static esp_err_t h_battery(httpd_req_t *req)
 
 static esp_err_t h_log(httpd_req_t *req)
 {
+    char *buf = malloc(2048);
+    if (!buf) return web_send_err(req, 503, "busy");
     httpd_resp_set_type(req, "text/csv");
     httpd_resp_set_hdr(req, "Content-Disposition", "attachment; filename=\"meowbox-battery.csv\"");
     httpd_resp_sendstr_chunk(req, "ts,raw,mv,pct,brightness,volume,radio\n");
     const char *files[] = {LOG_OLD, LOG_FILE};
-    char *buf = malloc(2048);
     for (int k = 0; k < 2; k++) {
         FILE *f = fopen(files[k], "r");
         if (!f) continue;

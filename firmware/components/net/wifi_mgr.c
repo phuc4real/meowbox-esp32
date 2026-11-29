@@ -40,7 +40,7 @@ EXT_RAM_BSS_ATTR static net_t s_nets[MAX_NETS]; /* PSRAM: internal RAM is scarce
 static int s_nnets;
 static net_mode_t s_mode = NET_MODE_CONNECTING;
 static bool s_ap_on;
-static volatile int64_t s_ap_idle_since; /* esp_timer us; last moment the hotspot had a client */
+static _Atomic int64_t s_ap_idle_since; /* esp_timer us; last moment the hotspot had a client (several tasks) */
 static char s_ap_ssid[20];
 static char s_ap_pass[16]; /* WPA2 password of the setup hotspot: random per speaker, kept in NVS */
 static char s_hostname[20];
@@ -538,7 +538,10 @@ cJSON *wifi_mgr_scan(void)
         esp_wifi_scan_get_ap_num(&num);
         if (num > 30) num = 30;
         wifi_ap_record_t *recs = calloc(num ? num : 1, sizeof(*recs));
-        esp_wifi_scan_get_ap_records(&num, recs);
+        if (!recs || esp_wifi_scan_get_ap_records(&num, recs) != ESP_OK) {
+            esp_wifi_clear_ap_list(); /* the driver keeps the list until it is read or cleared */
+            num = 0;
+        }
         for (int i = 0; i < num; i++) { /* records come sorted by RSSI; dedupe by SSID */
             if (!recs[i].ssid[0]) continue;
             bool dup = false;

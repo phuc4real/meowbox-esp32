@@ -61,10 +61,11 @@ static bool fetch_weather(void)
     esp_http_client_config_t cfg = {.url = url, .crt_bundle_attach = esp_crt_bundle_attach, .timeout_ms = 10000,
                                     .buffer_size = 2048};
     esp_http_client_handle_t c = esp_http_client_init(&cfg);
+    if (!c) return false;
     bool ok = false;
-    if (esp_http_client_open(c, 0) == ESP_OK) {
+    char *body = calloc(1, 4096);
+    if (body && esp_http_client_open(c, 0) == ESP_OK) {
         esp_http_client_fetch_headers(c);
-        char *body = calloc(1, 4096);
         int n = 0, r;
         while (n < 4095 && (r = esp_http_client_read(c, body + n, 4095 - n)) > 0) n += r;
         if (esp_http_client_get_status_code(c) == 200) {
@@ -87,8 +88,8 @@ static bool fetch_weather(void)
         } else {
             ESP_LOGW(TAG, "weather http %d", esp_http_client_get_status_code(c));
         }
-        free(body);
     }
+    free(body);
     esp_http_client_cleanup(c);
     return ok;
 }
@@ -625,8 +626,34 @@ static void clock_build(lv_obj_t *t)
     lv_obj_add_event_cb(hit, open_cat, LV_EVENT_SHORT_CLICKED, NULL);
 }
 
+/* PUT /api/config/alarms and /weather: only what the clock can use (the web page checks too, a script may not) */
+static bool alarms_put_hook(cJSON *b)
+{
+    if (!web_num_ok(b, "snooze", 1, 30, false)) return false;
+    const cJSON *al = cJSON_GetObjectItem(b, "al"), *a;
+    if (!al) return true;
+    if (!cJSON_IsArray(al) || cJSON_GetArraySize(al) > settings_get_int("alarms", "max", 5)) return false;
+    cJSON_ArrayForEach(a, al) {
+        const char *snd = cJSON_GetStringValue(cJSON_GetObjectItem(a, "snd"));
+        if (!web_num_ok(a, "h", 0, 23, true) || !web_num_ok(a, "m", 0, 59, true) || !web_num_ok(a, "days", 0, 127, true) ||
+            !web_bool_ok(a, "on") || !web_num_ok(a, "st", 0, 65535, false) || !snd ||
+            (strcmp(snd, "chime") != 0 && strcmp(snd, "radio") != 0))
+            return false;
+    }
+    return true;
+}
+
+static bool weather_put_hook(cJSON *b)
+{
+    const char *u = cJSON_GetStringValue(cJSON_GetObjectItem(b, "unit"));
+    return web_num_ok(b, "lat", -90, 90, false) && web_num_ok(b, "lon", -180, 180, false) && web_bool_ok(b, "on") &&
+           web_str_ok(b, "name", 64) && (!cJSON_GetObjectItem(b, "unit") || (u && (!strcmp(u, "c") || !strcmp(u, "f"))));
+}
+
 void clock_app_init(void)
 {
+    web_set_put_hook("alarms", alarms_put_hook);
+    web_set_put_hook("weather", weather_put_hook);
     ui_register_builder(UI_TILE_CLOCK, clock_build);
     lv_timer_create(clock_tick, 250, NULL);
     settings_on_change(on_settings, NULL);

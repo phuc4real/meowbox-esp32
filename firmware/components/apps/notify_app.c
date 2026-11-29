@@ -9,6 +9,7 @@
 #include "freertos/semphr.h"
 #include "esp_attr.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "esp_heap_caps.h"
 #include "ui.h"
 #include "net.h"
@@ -156,7 +157,8 @@ static esp_err_t h_audio(httpd_req_t *req)
     if (req->content_len == 0 || req->content_len > 1024 * 1024) return web_send_err(req, 413, "too_large");
     uint8_t *buf = heap_caps_malloc(req->content_len, MALLOC_CAP_SPIRAM);
     if (!buf) return web_send_err(req, 503, "busy");
-    int64_t deadline = web_body_deadline(req);
+    /* 64 KB/s at least (a 1 MB clip: 21 s), not the generic 16 KB/s: the only httpd task waits meanwhile */
+    int64_t deadline = esp_timer_get_time() + (5LL + (int64_t)(req->content_len / 65536)) * 1000000;
     size_t got = 0;
     while (got < req->content_len) {
         int r = web_recv(req, (char *)buf + got, req->content_len - got, deadline);

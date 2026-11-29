@@ -64,7 +64,10 @@ def main():
     if not base.endswith("/"):
         base += "/"
 
-    data = open(a.bin, "rb").read()
+    # speakers install only a signed firmware (components/net/ota_sig.c): sign with the release key
+    signed = os.path.join(os.path.dirname(a.bin), f"meowbox-{ver}-signed.bin")
+    subprocess.run([sys.executable, os.path.join(FW, "tools", "sign_fw.py"), "sign", a.bin, "-o", signed], check=True)
+    data = open(signed, "rb").read()
     name = f"meowbox-{ver}.bin"
     manifest = {
         "ver": ver, "proto": PROTO, "date": time.strftime("%Y-%m-%d"),
@@ -76,7 +79,7 @@ def main():
     }
     out = os.path.join(FW, "dist", "release", ver)
     os.makedirs(out, exist_ok=True)
-    shutil.copyfile(a.bin, os.path.join(out, name))
+    shutil.copyfile(signed, os.path.join(out, name))
     files = [os.path.join(out, name), os.path.join(out, "manifest.json")]
     if a.agent:
         shutil.copy(a.agent, out)

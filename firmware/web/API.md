@@ -56,10 +56,12 @@ In SoftAP mode any unknown host redirects to `/` (captive portal).
 | every other `/api/*` | **session cookie** `sid` |
 | `/ws/pc` | the notify token in the first message (`hello`), see below |
 
-- Default credentials `meowbox` / `m3owb0x2026`. The password is stored as PBKDF2-HMAC-SHA256 (4000
-  rounds, random salt) in `/data/auth.json`; a hash from before 0.3.3 (one round of SHA-256) is replaced at the next
-  login.
-  A device still on the pre-2026-11-23 default (`meowbox`) is moved to the new default on boot.
+- User `meowbox`. The first password is random per speaker (8 characters, made at first boot, after a factory reset,
+  or when a speaker still had a shared default of older firmware) and shown on the System tile until the owner sets
+  their own; `def_pw` is true meanwhile and the API answers `403 def_pw` to everything but the password change.
+  Holding the System tile's Wi-Fi button for 10 s makes a new first password, logs every session out and clears the
+  login lockouts (a forgotten password, from the speaker itself). Stored as PBKDF2-HMAC-SHA256 (4000 rounds, random
+  salt) in `/data/auth.json`; a hash from before 0.3.3 (one round of SHA-256) is replaced at the next login.
 - Sessions: random 128-bit id, max 4 at a time (oldest dropped), expire after 24 h without use. Kept in RAM,
   so a reboot logs everyone out.
 - Failed logins are counted per client address: after 5 in a row that address gets `429 too_many` for 30 s, and each
@@ -79,7 +81,7 @@ In SoftAP mode any unknown host redirects to `/` (captive portal).
 
 ### `POST /api/login`
 ```json
-{"user":"meowbox","pass":"m3owb0x2026"}
+{"user":"meowbox","pass":"Tk7mPq2x"}
 ```
 → `200`, `Set-Cookie: sid=9f2c...e1; Path=/; HttpOnly; SameSite=Strict`
 ```json
@@ -95,7 +97,7 @@ Body `{}`. Drops the session, clears the cookie. → `{"ok":true}`
 
 ### `POST /api/password`
 ```json
-{"old":"m3owb0x2026","new":"m30w-secret"}
+{"old":"Tk7mPq2x","new":"m30w-secret"}
 ```
 `new` must be 6–32 characters. → `{"ok":true}`. Wrong `old` → `403 {"err":"bad_old"}`; bad length → `400 bad_value`.
 All other sessions are invalidated.
@@ -479,7 +481,10 @@ Body = raw firmware `.bin` (`Content-Type: application/octet-stream`, `Content-L
 5 505 024 bytes = size of `ota_1`). The firmware streams it into the inactive OTA slot (`esp_ota_write`), checks
 the image, sets it as boot partition, replies, then reboots after ~1 s. The new image must call
 `esp_ota_mark_app_valid_cancel_rollback()` after a healthy start, otherwise the bootloader rolls back.
-→ `{"ok":true}`. Errors: `400 bad_image` (wrong magic `0xE9`/validation failed), `413 too_large`, `409 busy` (an
+The file must end with the release signature (72 bytes: `MBSG`, key id, ECDSA P-256 over SHA-256 of the image;
+`firmware/tools/sign_fw.py`), checked after writing and before the slot is made bootable; the update from GitHub is
+checked the same way. → `{"ok":true}`. Errors: `400 unsigned` (no or wrong signature), `409 older` (older version
+than the running one: go back over USB), `400 bad_image` (wrong magic `0xE9`/validation failed), `413 too_large`, `409 busy` (an
 update from GitHub or another upload is running), `409 low_battery` (under 30 % and not surely on USB, like
 `/api/update`), `500`/`503 busy` (no OTA slot or no memory).
 
@@ -526,7 +531,7 @@ Body `{"confirm":true,"scope":"all"}` → `{"ok":true}`, then the speaker reboot
 another `scope` → `400 bad_value`.
 - `scope` `"all"` (default, **Factory reset** on the web page): formats `/data` (Wi-Fi list, stations, alarms, cat
   settings, battery log, password, token, every setting) and drops the networks the vendor firmware left in NVS. The speaker
-  comes back in setup mode (SoftAP portal), login `meowbox` / `m3owb0x2026`.
+  comes back in setup mode (SoftAP portal), login `meowbox` with a new first password shown on the System tile.
 - `scope` `"data"` (**Clear data**): at the next boot deletes everything in `/data` except the configuration
   (`cfg/`, `auth.json`, `wifi.json`): battery log and sessions, update outcome. The
   notification history is in RAM and goes with the reboot. Settings, Wi-Fi, stations, alarms, password and token stay.

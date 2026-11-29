@@ -24,11 +24,17 @@ idf.py -p COM10 -b 921600 flash          # first time: bootloader + partition ta
 # later, app only:   idf.py -p COM10 -b 921600 app-flash
 ```
 
-After that, update without a cable: on the web page, **System → Update from a .bin file**, or:
+After that, update without a cable: on the web page, **System → Update from a .bin file**, or with curl. An update
+over the air must be signed with the release key (`components/net/ota_sig.c`): the speaker answers `400 unsigned`
+otherwise, and `409 older` for a version older than the running one (go back over USB). `tools/sign_fw.py keygen` makes
+the key once, outside the repo (`~/.meowbox/ota-signing-key.pem`, or `MEOWBOX_SIGN_KEY`), and writes
+`components/net/ota_pubkey.h`; keep a copy of the key: without it, speakers that trust it take updates only over USB.
+`tools/release.py` signs the release file.
 
 ```bash
-curl -c c.txt -H "Content-Type: application/json" -d '{"user":"meowbox","pass":"m3owb0x2026"}' http://meowbox-xxxx.local/api/login
-curl -b c.txt -H "Content-Type: application/octet-stream" --data-binary @build/meowbox.bin http://meowbox-xxxx.local/api/ota
+py -3.14 tools/sign_fw.py sign build/meowbox.bin     # -> build/meowbox-signed.bin
+curl -c c.txt -H "Content-Type: application/json" -d '{"user":"meowbox","pass":"<web password>"}' http://meowbox-xxxx.local/api/login
+curl -b c.txt -H "Content-Type: application/octet-stream" --data-binary @build/meowbox-signed.bin http://meowbox-xxxx.local/api/ota
 ```
 
 Web UI changes: `python web/build.py` (writes `components/webui/web.pack`, which is embedded in the app; fails if
@@ -91,7 +97,7 @@ server. API: [web/API.md](web/API.md) "Update".
 | Volume buttons | click ±5, hold to repeat. During an alarm: click = snooze, hold ~1 s = stop |
 | Cat corner on the clock | tap to open the Cat tile |
 | System tile | long-press the title to show the safe-area calibration frames |
-| Web | `http://meowbox-xxxx.local` (or the IP on the System tile), `meowbox` / `m3owb0x2026`; the page asks for a new password first |
+| Web | `http://meowbox-xxxx.local` (or the IP on the System tile), user `meowbox`, first password on the System tile (random per speaker); the page asks for a new password first. Forgotten: hold the System tile's Wi-Fi button 10 s for a new first password |
 | First setup / new Wi-Fi | with no known network the speaker opens the hotspot `MeowBox-XXXX` (WPA2, a password made per speaker and shown on its screen) by itself and shows a Wi-Fi QR code: a phone camera joins by scanning it, then the card switches to a QR code for `http://192.168.4.1` (tap to hide the card); otherwise System tile → "Wi-Fi", hold VOL+ and VOL− together for 3 s, the web Wi-Fi page or `meowbox wifi-setup` (PC agent). Join it and the setup page opens. With saved networks it opens by itself only after 5 min without Wi-Fi. It closes 10 s after the speaker gets online, or after 10 min with nobody on it |
 
 Notifications from anything on the LAN (token on the web page → Notifications):

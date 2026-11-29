@@ -64,8 +64,9 @@ thì màn Máy tính được bỏ qua: vuốt từ Radio sang thẳng Mèo.
 Mở `http://meowbox-xxxx.local` (4 ký tự giống tên Wi-Fi cài đặt), hoặc IP hiện trên màn Hệ thống. Điện thoại hoặc
 máy tính phải cùng mạng Wi-Fi với loa.
 
-- Đăng nhập mặc định: **`meowbox`** / **`m3owb0x2026`**. Còn dùng mật khẩu này thì trang web chỉ hiện ô đổi mật khẩu.
-  Đổi lại sau ở trang Hệ thống.
+- Đăng nhập: tên **`meowbox`**, mật khẩu ban đầu hiện trên màn Hệ thống của loa (mỗi loa một mật khẩu ngẫu nhiên).
+  Còn dùng mật khẩu này thì trang web chỉ hiện ô đổi mật khẩu; đổi xong thì màn Hệ thống thôi hiện nó. Đổi lại sau ở
+  trang Hệ thống.
 - Nhập sai mật khẩu 5 lần thì máy đó phải chờ 30 giây mới thử lại được, sai tiếp thì chờ lâu hơn (tối đa 15 phút).
   Máy khác vẫn đăng nhập bình thường. Riêng khi cả mạng nhập sai 10 lần trong một phút thì chỉ máy đã đăng nhập được
   từ lúc loa bật mới vào được, máy mới phải chờ hết phút đó.
@@ -216,7 +217,7 @@ Loa còn chạy bản 0.1.0 thì chưa có nút cập nhật. Tải file `meowbo
 | Hiện tượng | Thử |
 |---|---|
 | Không mở được `meowbox-xxxx.local` | dùng IP trên màn Hệ thống; kiểm tra điện thoại có cùng Wi-Fi với loa |
-| Quên mật khẩu web | hai nút xoá trên web đều cần đăng nhập, nên phải xoá phân vùng `data` qua cáp USB (xem [firmware/README.md](firmware/README.md)); loa về mật khẩu mặc định |
+| Quên mật khẩu web | trên loa, vào màn Hệ thống và giữ nút Wi-Fi 10 giây: loa đặt mật khẩu ban đầu mới, hiện ngay trên màn hình. Mọi máy phải đăng nhập lại, máy đang bị khoá vì nhập sai cũng được mở |
 | Loa không vào được Wi-Fi mới | mở Wi-Fi cài đặt (giữ VOL+ và VOL− 3 giây) và nhập lại |
 | Radio hay ngắt | xem số liệu ở màn Hệ thống: tốc độ tải thấp hơn bitrate là do mạng. Thử đài bitrate thấp hơn (64 kbps) |
 | YouTube không phát | máy tính phải bật PC agent và đã nối loa. Trong cửa sổ Kết nối loa có bước kiểm tra relay. Mạng Windows đặt là Public thì bấm "Cho phép trên mạng này" |

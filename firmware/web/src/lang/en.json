@@ -344,7 +344,9 @@
   "stale": "Out of date, checking again.",
   "usb_only": "This version has to be flashed over USB.",
   "no_mem": "Not enough memory: restart the speaker and retry.",
-  "no_release": "No release has been published on GitHub yet."
+  "no_release": "No release has been published on GitHub yet.",
+  "unsigned": "This file is not signed with the release key: only files from the releases page install (or flash over USB).",
+  "older": "This is older than the running version: to go back, flash over USB."
  },
  "relayTest": "Test the YouTube relay",
  "relayTesting": "The speaker is calling the relay on the PC…",

@@ -137,7 +137,7 @@ const up=btn(t('upload'),async()=>{const f=fi.files[0];if(!f)return;
 if(f.size>MAXFW)return toast(t('otaBig'),1);if(new Uint8Array(await f.slice(0,1).arrayBuffer())[0]!=0xE9)return toast(t('otaBad'),1);
 up.disabled=true;pr.hidden=false;const x=new XMLHttpRequest();x.open('POST','/api/ota');x.setRequestHeader('Content-Type','application/octet-stream');
 x.upload.onprogress=e=>{if(e.lengthComputable){pr.value=e.loaded/e.total*100;pt.textContent=Math.round(pr.value)+'%, '+fB(e.loaded)+' / '+fB(e.total)}};
-x.onload=()=>{up.disabled=false;if(x.status==200){toast(t('otaOk'));waitBack(t('otaOk'))}else{let e;try{e=JSON.parse(x.responseText).err}catch(_){e=x.status}if(x.status==401)return showLogin();toast(t('err')+': '+e,1)}};
+x.onload=()=>{up.disabled=false;if(x.status==200){toast(t('otaOk'));waitBack(t('otaOk'))}else{let e;try{e=JSON.parse(x.responseText).err}catch(_){e=x.status}if(x.status==401)return showLogin();toast(updErr(e),1)}};
 x.onerror=()=>{up.disabled=false;toast(t('netErr'),1)};x.send(f)});
 let lg=null;try{lg=await api('/api/log',{quiet:1})}catch(_){}
 const lines=a=>a.length?h('pre',0,a.join('\n')):h('p',{class:'muted'},t('logNone'));

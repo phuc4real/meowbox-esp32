@@ -263,6 +263,11 @@ static void install_task(void *arg)
         esp_https_ota_abort(h);
         goto fail;
     }
+    if (!web_ota_signed(part, size)) { /* the manifest's hash only says the file is the one published */
+        set_error("unsigned");
+        esp_https_ota_abort(h);
+        goto fail;
+    }
     if (esp_https_ota_finish(h) != ESP_OK) { /* validates the image and sets the boot slot */
         set_error("bad_image");
         goto fail;

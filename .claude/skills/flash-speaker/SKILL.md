@@ -38,14 +38,18 @@ and never run `erase-flash` unless the user asks.
 
 If COM10 is busy (a monitor or another tool holds it) say so instead of retrying in a loop.
 
-OTA:
+OTA: the speaker installs only a firmware signed with the release key (`components/net/ota_sig.c`, key in
+`~/.meowbox/ota-signing-key.pem`, see `tools/sign_fw.py`), and refuses an older version than the one running (409
+`older`: flash over USB instead). Sign, then upload:
 
 ```bash
-curl -s -c "$TMP/mb.txt" -H "Content-Type: application/json" -d '{"user":"meowbox","pass":"m3owb0x2026"}' http://meowbox-xxxx.local/api/login
-curl -s -b "$TMP/mb.txt" -H "Content-Type: application/octet-stream" --data-binary @build/meowbox.bin http://meowbox-xxxx.local/api/ota
+py -3.14 tools/sign_fw.py sign build/meowbox.bin            # -> build/meowbox-signed.bin
+curl -s -c "$TMP/mb.txt" -H "Content-Type: application/json" -d '{"user":"meowbox","pass":"<web password>"}' http://meowbox-xxxx.local/api/login
+curl -s -b "$TMP/mb.txt" -H "Content-Type: application/octet-stream" --data-binary @build/meowbox-signed.bin http://meowbox-xxxx.local/api/ota
 ```
 
-If login returns 401 the user changed the password: ask for it, don't guess. Keep the cookie file out of the repo.
+`400 unsigned`: the file was not signed, or with another key. The web password is random per speaker (shown on its
+System screen until changed): ask the user for it, don't guess. Keep the cookie file out of the repo.
 
 ## 4. Verify
 

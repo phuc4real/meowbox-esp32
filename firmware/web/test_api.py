@@ -183,7 +183,9 @@ try:
 
     print("system")
     fw = b"\xe9" + os.urandom(300000)
-    c, j = req("POST", "/api/ota", raw=fw, headers={"Content-Type": "application/octet-stream"}); check("ota ok", c == 200 and j.get("ok"))
+    c, j = req("POST", "/api/ota", raw=fw, headers={"Content-Type": "application/octet-stream"}); check("ota unsigned -> 400", c == 400 and j["err"] == "unsigned")
+    signed = fw + b"MBSG" + bytes(68)
+    c, j = req("POST", "/api/ota", raw=signed, headers={"Content-Type": "application/octet-stream"}); check("ota signed ok", c == 200 and j.get("ok"))
     c, j = req("POST", "/api/ota", raw=b"\x00" * 100, headers={"Content-Type": "application/octet-stream"}); check("ota bad -> 400", c == 400 and j["err"] == "bad_image")
     check("password bad old -> 403", req("POST", "/api/password", {"old": "nope", "new": "abcdef"})[0] == 403)
     c, j = req("POST", "/api/wifi/portal", {"on": True}); check("portal on", c == 200 and j["on"] and j["off_in"] > 0)

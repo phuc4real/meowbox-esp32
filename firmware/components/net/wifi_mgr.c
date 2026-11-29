@@ -90,6 +90,9 @@ static EventGroupHandle_t s_ev;
 static SemaphoreHandle_t s_lock;
 static bool s_scanning;
 static volatile int s_force_idx = -1;
+static volatile uint8_t s_last_reason; /* why the last connection attempt ended (wifi_err_reason_t) */
+static wifi_mgr_fail_fn s_fail_hook;
+void wifi_mgr_set_fail_hook(wifi_mgr_fail_fn fn) { s_fail_hook = fn; }
 static bool s_time_valid;
 static TaskHandle_t s_dns_task;
 
@@ -287,6 +290,7 @@ static void ap_enable(bool on)
 static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
 {
     if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
+        s_last_reason = ((wifi_event_sta_disconnected_t *)data)->reason;
         if (s_mode == NET_MODE_STA) {
             ESP_LOGW(TAG, "disconnected from %s", s_cur_ssid);
             set_mode(s_ap_on ? NET_MODE_AP : NET_MODE_CONNECTING);
@@ -409,8 +413,13 @@ static void conn_task(void *arg)
         if (s_force_idx >= 0) { /* a network picked by hand goes first, then the list order */
             for (int k = 0; k < n; k++) order[k] = (s_force_idx + k) % n;
         } else order_by_scan(nets, n, order);
+        const bool picked = s_force_idx >= 0;
         s_force_idx = -1;
-        for (int k = 0; k < n && !ok; k++) ok = try_connect(&nets[order[k]]);
+        for (int k = 0; k < n && !ok; k++) {
+            s_last_reason = 0;
+            ok = try_connect(&nets[order[k]]);
+            if (!ok && k == 0 && picked && s_fail_hook) s_fail_hook(nets[order[0]].ssid, s_last_reason);
+        }
         if (ok) {
             fails = 0;
             offline_since = 0;

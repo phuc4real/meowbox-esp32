@@ -7,6 +7,7 @@
 #include <stdbool.h>
 #include "esp_err.h"
 #include "esp_http_server.h"
+#include "esp_partition.h"
 #include "cJSON.h"
 
 #ifdef __cplusplus
@@ -78,7 +79,18 @@ int64_t web_body_deadline(httpd_req_t *req);
 
 /* POST /api/ota asks gate() first: NULL to go on, else an error code sent as 409 ("busy", "low_battery"). busy(true)
  * while the upload writes flash, busy(false) after (the update app registers both). */
+/* The first password (random, see web.c) while the owner has not set their own: true and out = it. */
+/* A network picked on the web page could not be joined (reason: wifi_err_reason_t, 0 = no answer): called from the
+ * Wi-Fi task, so the speaker can say why. */
+typedef void (*wifi_mgr_fail_fn)(const char *ssid, int reason);
+void wifi_mgr_set_fail_hook(wifi_mgr_fail_fn fn);
+bool web_first_password(char *out, size_t len);
+/* Forgotten password, done on the speaker itself: a new first password, every session logged out and every login
+ * lockout cleared. Writes flash: call it from a task with its stack in internal RAM. */
+void web_reset_password(void);
 typedef const char *(*web_ota_gate_fn)(void);
+/* The firmware file written to p (len bytes, trailer included) carries a valid signature (ota_sig.c). */
+bool web_ota_signed(const esp_partition_t *p, uint32_t len);
 void web_set_ota_gate(web_ota_gate_fn gate, void (*busy)(bool on));
 int web_recv(httpd_req_t *req, char *buf, size_t len, int64_t deadline);
 bool web_query(httpd_req_t *req, const char *key, char *out, size_t len); /* URL-decoded */

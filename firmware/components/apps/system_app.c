@@ -13,6 +13,7 @@
 #include "esp_timer.h"
 #include "esp_app_desc.h"
 #include "esp_log.h"
+#include "esp_wifi.h"
 #include "ui.h"
 #include "board.h"
 #include "net.h"
@@ -24,6 +25,7 @@
 
 static lv_obj_t *s_net, *s_addr, *s_bat, *s_mem, *s_bar[AUDIO_MIC_CHANNELS], *s_frames;
 static volatile int s_mic_db[AUDIO_MIC_CHANNELS];
+static int64_t s_reset_at; /* the Wi-Fi button is held since then (forgotten password reset), 0 = not held */
 
 /* Clap: a 10 ms block CLAP_RISE_DB over the background and at least CLAP_MIN_DB, back down by CLAP_FALL_DB within
  * 150 ms (so speech and music onsets do not count). Ignored while the speaker itself makes sound. Levels are the
@@ -131,24 +133,20 @@ static void sys_tick(lv_timer_t *t)
         lv_label_set_text_fmt(s_bat, "%s %d%%, %s %dh%02d", ui_tr("Pin", "Battery"), battery_pct(),
                               ui_tr("còn khoảng", "about"), eta / 60, eta % 60);
     else lv_label_set_text_fmt(s_bat, "%s %d%%, %d.%02d V", ui_tr("Pin", "Battery"), battery_pct(), mv / 1000, (mv % 1000) / 10);
-    player_net_t n;
-    if (player_net(&n)) { /* while a stream plays: its numbers instead of the version line (4.3) */
-        bool slow = n.br && n.kbps + 8 < n.br;
-        char br[8] = "?";
-        if (n.br) snprintf(br, sizeof(br), "%u", n.br);
-        lv_label_set_text_fmt(s_mem, "Radio %u/%s kbps, %s %u s, %s %u", n.kbps, br, ui_tr("đệm", "buffer"),
-                              n.buf_ds / 10, ui_tr("ngắt", "drops"), n.under);
-        ui_text_color(s_mem, slow || n.under ? UI_C_WARN : UI_C_DIM);
-    } else {
-        const char *upd = update_available();
-        if (upd) lv_label_set_text_fmt(s_mem, "v%s · %s %s", esp_app_get_description()->version, ui_tr("có bản", "new"), upd);
-        else {
-            unsigned ps = (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / (1024 * 1024 / 10)); /* 0.1 MB */
-            lv_label_set_text_fmt(s_mem, "v%s · RAM %uk · PSRAM %u.%uM", esp_app_get_description()->version,
-                                  (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024), ps / 10, ps % 10);
-        }
-        ui_text_color(s_mem, upd ? UI_C_ACCENT : UI_C_DIM);
-    }
+    /* the first web password while it is in use (the web page sends people here for it); else the version. Memory
+     * and stream numbers are on the web page (System, Overview), not here. */
+    char pw[12];
+    const char *upd = update_available();
+    const bool first = web_first_password(pw, sizeof(pw));
+    const bool holding = s_reset_at && esp_timer_get_time() - s_reset_at > 2000000;
+    if (holding)
+        lv_label_set_text_fmt(s_mem, "%s %d s",
+                              ui_tr("Giữ tiếp để đặt lại mật khẩu web:", "Keep holding to reset the web password:"),
+                              (int)(10 - (esp_timer_get_time() - s_reset_at) / 1000000));
+    else if (first) lv_label_set_text_fmt(s_mem, "%s %s", ui_tr("Mật khẩu web:", "Web password:"), pw);
+    else if (upd) lv_label_set_text_fmt(s_mem, "v%s · %s %s", esp_app_get_description()->version, ui_tr("có bản", "new"), upd);
+    else lv_label_set_text_fmt(s_mem, "%s %s", ui_tr("Phiên bản", "Version"), esp_app_get_description()->version);
+    ui_text_color(s_mem, holding || first || upd ? UI_C_ACCENT : UI_C_DIM);
     for (int c = 0; c < AUDIO_MIC_CHANNELS; c++)
         lv_bar_set_value(s_bar[c], s_mic_db[c] < 20 ? 0 : (s_mic_db[c] - 20) * 100 / 70, LV_ANIM_OFF);
 }
@@ -271,6 +269,19 @@ static void setup_tick(lv_timer_t *t)
     ui_force_bright(3); /* no screen sleep while someone is setting the speaker up */
 }
 
+static void wifi_failed(const char *ssid, int reason)
+{
+    const bool pw = reason == WIFI_REASON_AUTH_FAIL || reason == WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT ||
+                    reason == WIFI_REASON_HANDSHAKE_TIMEOUT || reason == WIFI_REASON_MIC_FAILURE;
+    const bool gone = reason == WIFI_REASON_NO_AP_FOUND || reason == WIFI_REASON_BEACON_TIMEOUT;
+    char text[120];
+    snprintf(text, sizeof(text), "%s: %s", ssid,
+             pw     ? ui_tr("sai mật khẩu. Loa vẫn ở mạng cũ.", "wrong password. The speaker stays on its network.")
+             : gone ? ui_tr("không thấy mạng này. Loa vẫn ở mạng cũ.", "network not found. The speaker stays on its network.")
+                    : ui_tr("không vào được. Loa vẫn ở mạng cũ.", "could not join. The speaker stays on its network."));
+    notify_post(ui_tr("Không vào được Wi-Fi", "Wi-Fi not joined"), text, "alert", "high", 20, "system");
+}
+
 void system_wifi_setup(bool in_lvgl)
 {
     wifi_mgr_start_portal();
@@ -279,6 +290,36 @@ void system_wifi_setup(bool in_lvgl)
 }
 
 static void portal_clicked(lv_event_t *e) { system_wifi_setup(true); }
+
+/* Forgotten web password: hold the Wi-Fi button 10 s. Someone at the speaker can do it, nobody on the network can. */
+
+static void reset_task(void *arg)
+{
+    web_reset_password(); /* writes flash: this task's stack is in internal RAM */
+    char pw[12], text[96];
+    if (web_first_password(pw, sizeof(pw))) {
+        snprintf(text, sizeof(text), "%s %s", ui_tr("Mật khẩu mới:", "New password:"), pw);
+        if (board_lvgl_lock(1000)) {
+            ui_overlay_show(LV_SYMBOL_OK, ui_tr("Đã đặt lại mật khẩu web", "Web password reset"), text, UI_C_ACCENT, 30, NULL,
+                            NULL);
+            board_lvgl_unlock();
+        }
+    }
+    vTaskDelete(NULL);
+}
+
+static void portal_hold(lv_event_t *e)
+{
+    lv_event_code_t c = lv_event_get_code(e);
+    if (c == LV_EVENT_PRESSED) s_reset_at = esp_timer_get_time();
+    else if (c == LV_EVENT_RELEASED || c == LV_EVENT_PRESS_LOST) s_reset_at = 0;
+    else if (c == LV_EVENT_PRESSING && s_reset_at && esp_timer_get_time() - s_reset_at >= 10000000) {
+        s_reset_at = 0;
+        lv_indev_wait_release(lv_indev_active()); /* no click when the finger lifts */
+        audio_sfx_play(SFX_BEEP_HI);
+        xTaskCreate(reset_task, "pw_reset", 6144, NULL, 4, NULL);
+    }
+}
 
 /* GET/POST /api/wifi/portal: state of the Wi-Fi setup hotspot; POST {"on":true|false} opens/closes it.
  * Token auth (or a web session) so the PC agent can reopen it. */
@@ -369,7 +410,8 @@ static void system_build(lv_obj_t *t)
     }
     lv_obj_t *btn = ui_button(t, LV_SYMBOL_WIFI " Wi-Fi", false, 104, 44);
     lv_obj_set_pos(btn, UI_W - UI_SAFE_X - 8 - 104, 162);
-    lv_obj_add_event_cb(btn, portal_clicked, LV_EVENT_CLICKED, NULL);
+    lv_obj_add_event_cb(btn, portal_clicked, LV_EVENT_SHORT_CLICKED, NULL); /* a long hold is the password reset */
+    lv_obj_add_event_cb(btn, portal_hold, LV_EVENT_ALL, NULL);
 }
 
 /* ---------------- theme endpoints ---------------- */
@@ -616,6 +658,7 @@ static esp_err_t h_log(httpd_req_t *req)
 void system_app_init(void)
 {
     ui_register_builder(UI_TILE_SYSTEM, system_build);
+    wifi_mgr_set_fail_hook(wifi_failed);
     lv_timer_create(setup_tick, 500, NULL);
     web_register("/api/screenshot", HTTP_GET, h_shot, WEB_AUTH_SESSION);
     web_register("/api/wifi/portal", HTTP_GET, portal_state, WEB_AUTH_TOKEN);

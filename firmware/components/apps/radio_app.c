@@ -106,7 +106,14 @@ static bool is_http_url(const char *url)
 #define YOUTUBE_URL_MAX 120
 static bool url_fits(const char *url, const char *type)
 {
-    return url && strlen(url) <= (type && strcmp(type, "youtube") == 0 ? YOUTUBE_URL_MAX : STATION_URL_MAX);
+    if (!url || strlen(url) > (type && strcmp(type, "youtube") == 0 ? YOUTUBE_URL_MAX : STATION_URL_MAX)) return false;
+    /* not the speaker itself or link-local addresses: a station is somewhere on the network or the internet */
+    const char *h = strstr(url, "://");
+    h = h ? h + 3 : url;
+    static const char *const no[] = {"localhost", "127.", "0.", "169.254.", "[::1]", "[fe80"};
+    for (size_t i = 0; i < sizeof(no) / sizeof(no[0]); i++)
+        if (strncasecmp(h, no[i], strlen(no[i])) == 0) return false;
+    return true;
 }
 
 /* Build the URL the player should open. Returns false if the URL is not http(s) or a YouTube station has no relay. */
@@ -326,7 +333,14 @@ static void radio_tick(lv_timer_t *t)
     player_name(name, sizeof(name));
     player_title(title, sizeof(title));
     player_state_t st = player_state();
-    if (st == PLAYER_STOP && !name[0]) {
+    /* stopped (also after a notification sound or `meowbox say`, which leave their name in the player): the station ▶
+     * plays next, the last one */
+    if (player_is_mem()) {
+        st = PLAYER_STOP;
+        name[0] = title[0] = 0;
+    }
+    if (st == PLAYER_STOP) {
+        title[0] = 0;
         cJSON *cfg = settings_get("radio");
         cJSON *s = find_station(cfg, cJSON_GetObjectItem(cfg, "last") ? cJSON_GetObjectItem(cfg, "last")->valueint : 0, NULL);
         snprintf(name, sizeof(name), "%s", s ? cJSON_GetStringValue(cJSON_GetObjectItem(s, "name")) : "Radio");
@@ -343,10 +357,24 @@ static void radio_tick(lv_timer_t *t)
                     : st == PLAYER_BUF  ? ui_tr("Đang tải", "Buffering")
                     : st == PLAYER_ERR  ? ui_tr("Lỗi kết nối", "Connection error")
                                         : ui_tr("Đã dừng", "Stopped");
-    char line[80], stb[40];
+    char line[80], stb[64];
     player_net_t net;
-    if (st == PLAYER_BUF && player_net(&net)) { /* buffering progress instead of a frozen "Buffering" */
-        snprintf(stb, sizeof(stb), "%s %u%%", sts, net.fill_pct);
+    static int64_t buf_since; /* the first seconds of a station can show 0 % for a while: count them */
+    if (st != PLAYER_BUF) buf_since = 0;
+    else if (!buf_since) buf_since = esp_timer_get_time();
+    bool have_net = player_net(&net);
+    if (st == PLAYER_BUF && have_net) { /* buffering progress instead of a frozen "Buffering" */
+        int secs = (int)((esp_timer_get_time() - buf_since) / 1000000);
+        if (secs >= 3) snprintf(stb, sizeof(stb), "%s %u%%, %d s", sts, net.fill_pct, secs);
+        else snprintf(stb, sizeof(stb), "%s %u%%", sts, net.fill_pct);
+        sts = stb;
+    } else if (st == PLAYER_ERR && have_net && net.err[0]) { /* what went wrong, in words (the web page says more) */
+        const char *why = !strncmp(net.err, "http_", 5)  ? ui_tr("đài báo lỗi", "station error")
+                          : !strcmp(net.err, "connect")  ? ui_tr("đài không trả lời", "no answer")
+                          : !strcmp(net.err, "playlist") ? ui_tr("danh sách phát lỗi", "bad playlist")
+                          : !strcmp(net.err, "decode")   ? ui_tr("định dạng lạ", "unknown format")
+                                                         : ui_tr("mạng chập chờn", "network drops");
+        snprintf(stb, sizeof(stb), "%s: %s", sts, why);
         sts = stb;
     }
     if (sleep_until()) {

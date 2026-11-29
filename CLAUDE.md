@@ -26,6 +26,8 @@ Overview and layout: @README.md. Build, flash, asset generators, partitions: @fi
 - You may build and flash / OTA the speaker without asking (`/flash-speaker`). `backup/` holds the vendor flash
   dump; never overwrite or delete it. Drive the running speaker (screenshots, radio, notifications, memory, frozen-UI
   check) with `/run-meowbox`; before a release, bring the docs up to date with `/release-docs`.
+- An update over the air must be signed: `py -3.14 tools/sign_fw.py sign build/meowbox.bin`, then upload
+  `build/meowbox-signed.bin` (key `~/.meowbox/ota-signing-key.pem`, never in the repo; `firmware/README.md`).
 - After an update over the air the speaker boots from `ota_1`; `idf.py app-flash` writes `ota_0` and changes nothing
   (check `build` in `/api/status`). Use `idf.py flash`, which also resets `otadata` to boot `ota_0`.
 - `firmware/sdkconfig` is generated and gitignored; put config changes in `firmware/sdkconfig.defaults`
@@ -41,6 +43,7 @@ Overview and layout: @README.md. Build, flash, asset generators, partitions: @fi
 | `components/cat_sprites/*` | `tools/cat_sprites/sprites.py` | `python tools/cat_sprites/sprites.py` |
 | `components/ui/ui_assets.c` | `tools/ui_assets/` | `python tools/ui_assets/gen_ui_assets.py` |
 | `components/webui/web.pack` | `web/src/`, `web/assets/` | `python web/build.py` (fails if the gzipped first page load exceeds 30 KB); the web UI is embedded in the app |
+| `components/net/ota_pubkey.h` | (the release key, outside the repo) | `py -3.14 tools/sign_fw.py keygen` (once; a new key locks out OTA for speakers that trust the old one) |
 
 Commit the regenerated outputs together with their source.
 

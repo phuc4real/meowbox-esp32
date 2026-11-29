@@ -321,7 +321,7 @@ static void early_warning(bool chg)
     char title[48];
     snprintf(title, sizeof(title), ui_tr("Pin còn %d%%", "Battery at %d%%"), pct);
     notify_post(title, ui_tr("Cắm sạc sớm để loa không tự tắt.", "Plug it in soon, or the speaker will turn itself off."),
-                "chime", "normal", 0, "system");
+                "chime", "high", 60, "system");
 }
 
 bool battery_boot_check(void) { return board_boot_battery_check(CUTOFF_MV, RESUME_MV, WAKE_S); }

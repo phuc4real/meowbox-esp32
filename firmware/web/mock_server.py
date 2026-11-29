@@ -636,6 +636,8 @@ class H(BaseHTTPRequestHandler):
                 data += chunk
                 time.sleep(0.01)  # simulate flash write speed so the progress bar moves
             need(data[:1] == b"\xe9", err="bad_image")
+            # the firmware checks an ECDSA signature (tools/sign_fw.py); the mock only looks for the trailer
+            need(len(data) > 72 and data[-72:-68] == b"MBSG", err="unsigned")
             print(f"  [OTA] received {len(data)} bytes, would reboot")
             return self.send_json({"ok": True})
         if p == "/api/update" and m == "GET":

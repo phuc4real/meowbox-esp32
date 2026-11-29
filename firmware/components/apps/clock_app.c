@@ -650,8 +650,23 @@ static bool weather_put_hook(cJSON *b)
            web_str_ok(b, "name", 64) && (!cJSON_GetObjectItem(b, "unit") || (u && (!strcmp(u, "c") || !strcmp(u, "f"))));
 }
 
+static void first_hint(lv_timer_t *t)
+{
+    if (settings_get_bool("display", "hinted", false) || ui_overlay_visible()) return; /* tries again in 5 s */
+    lv_timer_delete(t);
+    ui_overlay_show(LV_SYMBOL_LEFT " " LV_SYMBOL_RIGHT, ui_tr("Mẹo", "Tip"),
+                    ui_tr("Vuốt ngang để đổi màn hình: đồng hồ, radio, máy tính, mèo, hệ thống.",
+                          "Swipe sideways for the other screens: clock, radio, computer, cat, system."),
+                    UI_C_ACCENT, 12, NULL, NULL);
+    cJSON *p = cJSON_CreateObject();
+    cJSON_AddBoolToObject(p, "hinted", true);
+    settings_update("display", p);
+    cJSON_Delete(p);
+}
+
 void clock_app_init(void)
 {
+    if (!settings_get_bool("display", "hinted", false)) lv_timer_create(first_hint, 5000, NULL);
     web_set_put_hook("alarms", alarms_put_hook);
     web_set_put_hook("weather", weather_put_hook);
     ui_register_builder(UI_TILE_CLOCK, clock_build);

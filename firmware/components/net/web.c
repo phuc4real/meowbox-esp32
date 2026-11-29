@@ -27,8 +27,9 @@ static const char *TAG = "web";
 
 #define AUTH_FILE "/data/auth.json"
 #define DEFAULT_USER "meowbox"
-#define DEFAULT_PASS "m3owb0x2026"
-#define LEGACY_DEFAULT_PASS "meowbox" /* default before 2026-11-23; migrated to DEFAULT_PASS on boot */
+/* Shared defaults of older firmware, published in the repo: a speaker still on one gets a random first password */
+#define OLD_DEFAULT_PASS    "m3owb0x2026"
+#define LEGACY_DEFAULT_PASS "meowbox"
 #define MAX_SESS 4
 #define SESS_TTL_US (24LL * 3600 * 1000000)
 #define MAX_BODY 8192
@@ -196,6 +197,10 @@ void web_set_config_hook(const char *group, web_json_hook_t hook)
 typedef struct { char id[33]; int64_t last; } sess_t;
 static sess_t s_sess[MAX_SESS];
 static char s_salt[33], s_hash[65];
+/* The first password: random per speaker (at first boot, after a factory reset or a reset on the speaker), shown on
+ * its System screen and kept in auth.json until the owner sets their own. "" once they have. */
+static char s_init[12];
+static SemaphoreHandle_t s_auth_lock; /* httpd and the reset from the speaker (its own task) */
 static uint32_t s_iter;  /* PBKDF2-HMAC-SHA256 rounds of s_hash; 0 = one round of SHA-256 (before 0.3.3) */
 #define PBKDF2_ITER 4000 /* ~0.45 s on the S3 (10000 took 1.1 s and holds the only httpd task): slow for a guesser */
 static bool s_def_pw;
@@ -346,8 +351,9 @@ static bool hash_eq(const char *a, const char *b) /* same time whatever matches 
 
 static void auth_save(void)
 {
-    char txt[176];
-    int n = snprintf(txt, sizeof(txt), "{\"salt\":\"%s\",\"hash\":\"%s\",\"iter\":%lu}", s_salt, s_hash, (unsigned long)s_iter);
+    char txt[200];
+    int n = snprintf(txt, sizeof(txt), "{\"salt\":\"%s\",\"hash\":\"%s\",\"iter\":%lu,\"init\":\"%s\"}", s_salt, s_hash,
+                     (unsigned long)s_iter, s_init);
     settings_write_file(AUTH_FILE, txt, n);
 }
 
@@ -362,13 +368,27 @@ static void auth_set_password(const char *pw)
     strcpy(s_salt, salt);
     strcpy(s_hash, h);
     s_iter = PBKDF2_ITER;
-    s_def_pw = strcmp(pw, DEFAULT_PASS) == 0;
+    if (strcmp(pw, s_init) != 0) s_init[0] = 0; /* the owner's own password: the first one is forgotten */
+    s_def_pw = s_init[0] != 0;
     auth_save();
+}
+
+/* A new random first password (8 characters without look-alikes such as 0/O, 1/l), shown on the speaker */
+static void auth_new_initial(void)
+{
+    static const char al[] = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
+    char pw[9];
+    for (int i = 0; i < 8; i++) pw[i] = al[esp_random() % (sizeof(al) - 1)];
+    pw[8] = 0;
+    strcpy(s_init, pw);
+    auth_set_password(pw);
+    ESP_LOGW(TAG, "new first web password (shown on the System screen)");
 }
 
 static void auth_init(void)
 {
     psa_crypto_init();
+    s_auth_lock = xSemaphoreCreateRecursiveMutex();
     char *txt = settings_read_file(AUTH_FILE, NULL);
     cJSON *j = txt ? cJSON_Parse(txt) : NULL;
     free(txt);
@@ -379,16 +399,17 @@ static void auth_init(void)
         strcpy(s_hash, hash);
         const cJSON *it = cJSON_GetObjectItem(j, "iter");
         s_iter = cJSON_IsNumber(it) && it->valuedouble > 0 ? (uint32_t)it->valuedouble : 0;
+        const char *init = cJSON_GetStringValue(cJSON_GetObjectItem(j, "init"));
         char h[65];
-        if (!s_iter && hash_pw(s_salt, LEGACY_DEFAULT_PASS, 0, h) && hash_eq(h, s_hash)) {
-            ESP_LOGW(TAG, "old default password found, switching to the new default");
-            auth_set_password(DEFAULT_PASS);
-        } else {
-            s_def_pw = hash_pw(s_salt, DEFAULT_PASS, s_iter, h) && hash_eq(h, s_hash);
-            if (s_def_pw && !s_iter) auth_set_password(DEFAULT_PASS); /* rehash with PBKDF2 */
+        if (init && *init && strlen(init) < sizeof(s_init) && hash_pw(s_salt, init, s_iter, h) && hash_eq(h, s_hash)) {
+            strcpy(s_init, init); /* still the first password */
+            s_def_pw = true;
+        } else if ((hash_pw(s_salt, OLD_DEFAULT_PASS, s_iter, h) && hash_eq(h, s_hash)) ||
+                   (!s_iter && hash_pw(s_salt, LEGACY_DEFAULT_PASS, 0, h) && hash_eq(h, s_hash))) {
+            auth_new_initial(); /* a published default: anyone on the network could log in */
         }
     } else {
-        auth_set_password(DEFAULT_PASS);
+        auth_new_initial();
     }
     cJSON_Delete(j);
 
@@ -410,13 +431,30 @@ static bool auth_check_pw(const char *pw)
 {
     char h[65];
     if (strlen(pw) > MAX_PASS) return false;
-    if (!hash_pw(s_salt, pw, s_iter, h) || !hash_eq(h, s_hash)) return false;
-    if (s_iter != PBKDF2_ITER) { /* SHA-256 from before 0.3.3, or other rounds: store it again now that it is known */
-        bool def = s_def_pw;
-        auth_set_password(pw);
-        s_def_pw = def;
-    }
-    return true;
+    xSemaphoreTakeRecursive(s_auth_lock, portMAX_DELAY);
+    bool ok = hash_pw(s_salt, pw, s_iter, h) && hash_eq(h, s_hash);
+    if (ok && s_iter != PBKDF2_ITER) auth_set_password(pw); /* SHA-256 from before 0.3.3, or other rounds: store again */
+    xSemaphoreGiveRecursive(s_auth_lock);
+    return ok;
+}
+
+bool web_first_password(char *out, size_t len)
+{
+    xSemaphoreTakeRecursive(s_auth_lock, portMAX_DELAY);
+    bool on = s_def_pw && s_init[0];
+    if (on) snprintf(out, len, "%s", s_init);
+    xSemaphoreGiveRecursive(s_auth_lock);
+    return on;
+}
+
+void web_reset_password(void)
+{
+    xSemaphoreTakeRecursive(s_auth_lock, portMAX_DELAY);
+    auth_new_initial();
+    memset(s_sess, 0, sizeof(s_sess));   /* everyone logs in again */
+    memset(s_locks, 0, sizeof(s_locks)); /* and nobody stays locked out (S5: a lockout attack ends here) */
+    memset(s_fail_at, 0, sizeof(s_fail_at));
+    xSemaphoreGiveRecursive(s_auth_lock);
 }
 
 static sess_t *find_session(httpd_req_t *req)
@@ -622,7 +660,10 @@ static esp_err_t h_password(httpd_req_t *req)
     if (!old || !auth_check_pw(old)) r = web_send_err(req, 403, "bad_old");
     else if (!nw || strlen(nw) < 6 || strlen(nw) > 32) r = web_send_err(req, 400, "bad_value");
     else {
+        xSemaphoreTakeRecursive(s_auth_lock, portMAX_DELAY);
+        s_init[0] = 0; /* the owner's own password, even if it happens to equal the first one */
         auth_set_password(nw);
+        xSemaphoreGiveRecursive(s_auth_lock);
         sess_t *me = find_session(req);
         for (int i = 0; i < MAX_SESS; i++)
             if (&s_sess[i] != me) s_sess[i].id[0] = 0;
@@ -867,6 +908,18 @@ static esp_err_t h_factory(httpd_req_t *req)
     return ESP_OK;
 }
 
+/* "0.3.10" < "0.3.9"? Numbers compared one by one; anything after them (-dirty, -rc1) is ignored. */
+static bool ver_older(const char *a, const char *b)
+{
+    while (*a || *b) {
+        long x = strtol(a, (char **)&a, 10), y = strtol(b, (char **)&b, 10);
+        if (x != y) return x < y;
+        if (*a != '.' || *b != '.') return false;
+        a++, b++;
+    }
+    return false;
+}
+
 static web_ota_gate_fn s_ota_gate;
 static void (*s_ota_busy)(bool on);
 void web_set_ota_gate(web_ota_gate_fn gate, void (*busy)(bool on))
@@ -915,6 +968,11 @@ static esp_err_t ota_upload(httpd_req_t *req)
         if (ok == false) esp_ota_abort(h);
         return web_send_err(req, 400, "bad_image");
     }
+    /* only a firmware signed with the release key (tools/sign_fw.py), and not an older version than this one */
+    if (!web_ota_signed(part, req->content_len)) return web_send_err(req, 400, "unsigned");
+    esp_app_desc_t nd;
+    if (esp_ota_get_partition_description(part, &nd) == ESP_OK && ver_older(nd.version, esp_app_get_description()->version))
+        return web_send_err(req, 409, "older");
     if (esp_ota_set_boot_partition(part) != ESP_OK) return web_send_err(req, 400, "bad_image");
     ESP_LOGI(TAG, "OTA ok -> %s, rebooting", part->label);
     web_send_ok(req);

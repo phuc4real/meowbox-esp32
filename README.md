@@ -79,7 +79,7 @@ idf.py -p COM10 -b 921600 flash
 ```
 
 Replace `COM10` with your serial port. No ESP-IDF installed? `firmware\docker\idf.ps1` (or `idf.sh`) builds in Kiri
-or Docker with the same IDF; see [Build in Docker](firmware/README.md#build-in-docker). Then open `http://meowbox-xxxx.local` (login `meowbox` / `m3owb0x2026`; the page asks for a new password before anything else). With no known Wi-Fi the speaker opens the hotspot `MeowBox-XXXX`; its password is made per speaker and shown on the screen with a Wi-Fi QR code. Details: [firmware/README.md](firmware/README.md).
+or Docker with the same IDF; see [Build in Docker](firmware/README.md#build-in-docker). Then open `http://meowbox-xxxx.local` (login `meowbox` and the first password shown on the speaker's System screen, random per speaker; the page asks for a new password before anything else; a forgotten one: hold the System screen's Wi-Fi button for 10 s). With no known Wi-Fi the speaker opens the hotspot `MeowBox-XXXX`; its password is made per speaker and shown on the screen with a Wi-Fi QR code. Details: [firmware/README.md](firmware/README.md).
 
 **Before flashing a new device, back it up** so the vendor firmware can be restored:
 

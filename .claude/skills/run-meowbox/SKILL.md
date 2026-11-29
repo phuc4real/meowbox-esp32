@@ -13,7 +13,8 @@ root. To build and flash first, use `/flash-speaker`.
 ## Prerequisites (this Windows PC)
 - `py -3.14` (has Pillow, pyserial, comtypes, psutil). The default `python` is 3.15 with no packages: don't use it.
 - The speaker's IP is on its System tile (5th screen). Put it in `MEOWBOX_HOST`; the web password defaults to
-  `m3owb0x2026` (`MEOWBOX_PASS` overrides).
+  `m3owb0x2026` for the mock; a real speaker has a random first password shown on its System tile until the owner
+  changes it: put the speaker's password in `MEOWBOX_PASS` (ask the user, don't guess: wrong logins lock you out).
 
 ## Run (agent path): the driver
 

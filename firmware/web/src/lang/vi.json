@@ -344,7 +344,9 @@
   "stale": "Thông tin đã cũ, đang kiểm tra lại.",
   "usb_only": "Bản này phải nạp qua USB.",
   "no_mem": "Loa không đủ bộ nhớ, khởi động lại rồi thử lại.",
-  "no_release": "Chưa có bản phát hành nào trên GitHub."
+  "no_release": "Chưa có bản phát hành nào trên GitHub.",
+  "unsigned": "File chưa được ký bằng khoá phát hành: chỉ cài được bản tải từ trang phát hành (hoặc nạp qua USB).",
+  "older": "Bản này cũ hơn bản đang chạy: muốn quay về bản cũ thì nạp qua USB."
  },
  "relayTest": "Kiểm tra YouTube relay",
  "relayTesting": "Loa đang gọi relay trên máy tính…",

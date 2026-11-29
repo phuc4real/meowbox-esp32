@@ -331,9 +331,14 @@ static void pc_build(lv_obj_t *t)
     lv_obj_set_style_pad_row(s_offline, 6, 0);
     lv_obj_remove_flag(s_offline, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_t *l = ui_label(s_offline, UI_F_TITLE, UI_C_TEXT, ui_tr("Máy tính chưa kết nối", "Computer not connected"));
-    l = ui_label(s_offline, UI_F_SMALL, UI_C_DIM,
-                 ui_tr("Mở MeowBox trên máy tính để xem CPU, RAM và điều khiển nhạc từ loa.",
-                       "Open MeowBox on your computer to see CPU, RAM and control music from here."));
+    char ip[16], ss[33], hint[200];
+    int rssi;
+    wifi_mgr_info(ss, sizeof(ss), ip, sizeof(ip), &rssi);
+    snprintf(hint, sizeof(hint),
+             ui_tr("Mở MeowBox Agent trên máy tính, nhập IP %s và token (trang web của loa, mục Thông báo).",
+                   "Open MeowBox Agent on the computer, enter IP %s and the token (speaker's web page, Notifications)."),
+             ip[0] ? ip : "?");
+    l = ui_label(s_offline, UI_F_SMALL, UI_C_DIM, hint);
     lv_obj_set_width(l, lv_pct(100));
     lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
 

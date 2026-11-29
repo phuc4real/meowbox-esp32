@@ -27,26 +27,26 @@ const kv=a=>h('dl',{class:'kv'},a.filter(Boolean).map(([k,v,x,cl])=>h('div',0,h(
 const IC={home:'M2 8l6-5 6 5M4 7v6h8V7',radio:'<rect x="2" y="5" width="12" height="9"/><path d="M5 2l7 3"/><circle cx="6" cy="9.5" r="2"/>',alarm:'<circle cx="8" cy="9" r="5"/><path d="M8 6v3l2 1M3 3l2 1M13 3l-2 1"/>',cat:'M3 3l2 3h6l2-3v9H3z',bell:'M4 11V7a4 4 0 0 1 8 0v4l1 1H3zM7 14h2',pc:'<rect x="2" y="3" width="12" height="8"/><path d="M6 14h4M8 11v3"/>',set:'<path d="M2 4h6M12 4h2M2 12h2M8 12h6"/><circle cx="10" cy="4" r="2"/><circle cx="6" cy="12" r="2"/>',play:'M5 3l8 5-8 5z',stop:'<rect x="4" y="4" width="8" height="8"/>',prev:'M4 3v10M13 3L6 8l7 5z',next:'M12 3v10M3 3l7 5-7 5z',more:'<g fill="currentColor" stroke="none"><circle cx="3" cy="8" r="1.4"/><circle cx="8" cy="8" r="1.4"/><circle cx="13" cy="8" r="1.4"/></g>',x:'M4 4l8 8M12 4l-8 8'};
 const ic=(n,s=16)=>{const e=h('span',{class:'i','aria-hidden':'true'});e.innerHTML=`<svg viewBox="0 0 16 16" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="1.5">${IC[n][0]=='<'?IC[n]:'<path d="'+IC[n]+'"/>'}</svg>`;return e};
 // bind an input to o[k]. a: attrs + {tag, opts:[[v,label]]}
-function bind(o,k,a={}){const{tag='input',opts,...r}=a;
+function bind(o,k,a={}){const{tag='input',opts,bytes,...r}=a;
 const e=h(tag,r,opts&&opts.map(([v,l])=>h('option',{value:v},l)));
 const ck=r.type=='checkbox',num=typeof o[k]=='number';
 if(ck)e.checked=!!o[k];else e.value=o[k]??'';
-e.addEventListener(ck||tag=='select'?'change':'input',()=>{o[k]=ck?e.checked:num?+e.value:e.value});return e}
+e.addEventListener(ck||tag=='select'?'change':'input',()=>{if(bytes){const v=[...e.value];while(new Blob([v.join('')]).size>bytes)v.pop();if(v.join('')!=e.value)e.value=v.join('')}o[k]=ck?e.checked:num?+e.value:e.value});return e}
 const sw=(o,k,l)=>h('label',{class:'swl'},bind(o,k,{type:'checkbox',class:'sw'}),h('span',0,l));
 function rng(o,k,l){const v=h('b',0,o[k]);const e=bind(o,k,{type:'range',min:0,max:100});e.addEventListener('input',()=>v.textContent=e.value);return fld(l,row(h('div',{class:'grow'},e),v))}
 const hours=()=>[...Array(24).keys()].map(i=>[i,pad(i)+':00']);
 
 function toast(m,bad,act){const d=h('div',{class:bad?'bad':'',role:'status'},h('span',0,m),act&&btn(act[0],()=>{d.remove();act[1]()},'sm ghost'));$('#toast').append(d);setTimeout(()=>d.remove(),act?10000:bad?4500:2200)}
 // modal: btns=[[label,value,class]], last one is submit. Resolves value, or null on dismiss.
-function modal(title,body,btns){return new Promise(res=>{let bg;
-const close=v=>{bg.remove();document.removeEventListener('keydown',esc);res(v)};
+function modal(title,body,btns){return new Promise(res=>{let bg;const back=document.activeElement;
+const close=v=>{bg.remove();document.removeEventListener('keydown',esc);if(back&&back.focus)back.focus();res(v)};
 const esc=e=>{if(e.key=='Escape')close(null)};
 const last=btns[btns.length-1];
 const f=h('form',{class:'modal',role:'dialog','aria-modal':'true',onsubmit:e=>{e.preventDefault();close(last[1])}},h('h3',0,title),body,
 h('div',{class:'row end',style:'margin-top:16px'},btns.map((b,i)=>h('button',{type:i==btns.length-1?'submit':'button',class:b[2]||'',onclick:i==btns.length-1?null:()=>close(b[1])},b[0]))));
 bg=h('div',{class:'mbg',onclick:e=>{if(e.target==bg)close(null)}},f);
 document.addEventListener('keydown',esc);document.body.append(bg);
-const fi=f.querySelector('input:not([readonly]),select');(fi||f.querySelector('[type=submit]')).focus()})}
+const fi=f.querySelector('input:not([readonly]),select');(fi||f.querySelector(last[2]=='danger'?'button':'[type=submit]')).focus()})}
 const ask=(title,msg,okL,danger)=>modal(title,h('p',0,msg),[[t('cancel'),false,'ghost'],[okL||t('ok'),true,danger?'danger':'']]);
 // form modal: fs=[[key,label,attrs]] -> object or null
 async function askForm(title,fs,okL){const o={};
@@ -116,7 +116,7 @@ const snap=()=>{if(document.hidden)return;const n=new Image();n.alt=t('shotAlt')
 n.onload=()=>{if(img)img.replaceWith(n);else shot.prepend(n);img=n;ph.hidden=true};
 n.onerror=()=>{if(img){img.remove();img=null}ph.hidden=false};n.src=SHOT+'?t='+Date.now()};
 snap();every(snap,5000);onVis=snap;
-const cs=cat&&cat.st&&cat.st.s||[],c0=cs[0],h1=h('h1',0,!cat?'MeowBox':cat.name+': '+(c0?t('cst')[c0.st]:t('codeNo')));
+const cs=cat&&cat.st&&cat.st.s||[],c0=cs[0],h1=h('p',{class:'lead'},!cat?'MeowBox':cat.name+': '+(c0?t('cst')[c0.st]:t('codeNo')));
 const lb=h('div',{class:'lbl'}),nm=h('div',{class:'stn'}),sub=h('div'),pb=btn('',null),sl=h('div',{class:'muted'});
 const v={vol:0},vol=bind(v,'vol',{type:'range',min:0,max:100,'aria-label':t('vol')}),vb=h('b');
 vol.addEventListener('input',()=>vb.textContent=vol.value);vol.onchange=()=>radio({cmd:'vol',vol:v.vol});
@@ -136,7 +136,7 @@ draw(s0);every(async()=>{try{draw(await api('/api/status',{quiet:1}))}catch(e){}
 const np=h('div',{class:'np'},lb,nm,sub,h('div',{class:'row'},pb,btn(ic('prev'),()=>radio({cmd:'prev'}).then(r=>{st.play=r.play;draw(st)}),'ic bd',t('prev')),btn(ic('next'),()=>radio({cmd:'next'}).then(r=>{st.play=r.play;draw(st)}),'ic bd',t('next'))),
 h('label',{class:'vol'},t('vol'),vol,vb),sl);
 let log=null;try{const r=await api('/api/notify/history',{quiet:1});if(r.items.length)log=sec(t('recent'),h('ol',{class:'log'},r.items.slice(0,4).map(n=>h('li',{class:n.priority=='high'?'hi':''},h('time',0,fHr(n.ts)),h('span',0,(n.title?n.title+': ':'')+n.text)))),h('a',{href:'#/notify',class:'lk'},t('seeAll')))}catch(e){}
-return[h('section',{class:'hero','aria-label':t('shotAlt')},shot,h('div',{class:'txt'},h1,h('p',0,t('shotHint')),np)),h('div',{class:'brush',role:'presentation'}),
+return[h('section',{class:'hero','aria-label':t('shotAlt')},shot,h('div',{class:'txt'},h('h1',0,t('nOv')),h1,h('p',0,t('shotHint')),np)),h('div',{class:'brush',role:'presentation'}),
 await batSec(s0),sec(t('stT'),kvb),log]}
 // ---------- battery ----------
 const fDur=m=>(m>=60?t('durH',{n:Math.floor(m/60)})+' ':'')+t('durM',{n:m%60});
@@ -166,10 +166,13 @@ const conn=async(ssid,sec_)=>{const known=c.nets.some(n=>n.ssid==ssid);
 const fs=[['pass',t('pass'),{type:'password',autocomplete:'off'},known?t('keepPw'):null]];if(!ssid)fs.unshift(['ssid',t('ssid'),{}]);
 const r=sec_||!ssid?await askForm(ssid||t('hidden'),fs,t('connect')):{pass:''};if(!r)return;
 const b={ssid:ssid||r.ssid};if(r.pass||!known)b.pass=r.pass;if(!b.ssid)return;
-await api('/api/wifi/connect',{b});toast(t('connecting'))};
+await api('/api/wifi/connect',{b});toast(t('connecting'));
+for(let i=0;i<15;i++){await new Promise(r=>setTimeout(r,2000));let s;try{s=await api('/api/status',{quiet:1})}catch(e){continue}
+if(s.mode=='sta'&&s.ssid==b.ssid)return toast(t('wifiOk',{s:b.ssid,ip:s.ip}));if(i>3&&s.mode!='conn')return toast(t('wifiFail',{s:b.ssid}),1)}
+toast(t('wifiLost'),1)};
 const sb=btn(t('scan'),scan,'sm');
 async function scan(){sb.disabled=true;scl.replaceChildren(h('li',{class:'muted'},t('scanning')));
-try{const r=await api('/api/wifi/scan');scl.replaceChildren(...r.aps.map(a=>h('li',0,h('div',{class:'main'},h('b',0,a.ssid),h('small',0,a.rssi+' dBm, '+sig(a.rssi)+', '+t('ch')+' '+a.ch+(a.sec?', '+t('secured'):''))),btn(t('connect'),()=>conn(a.ssid,a.sec),'sm ghost'))))}
+try{const r=await api('/api/wifi/scan');scl.replaceChildren(...r.aps.map(a=>h('li',0,h('div',{class:'main'},h('b',0,a.ssid),h('small',0,(a.sec?t('secured')+', ':'')+sig(a.rssi)+', '+a.rssi+' dBm, '+t('ch')+' '+a.ch)),a.ssid==c.cur?h('small',{class:'okc'},t('connected')):btn(t('connect'),()=>conn(a.ssid,a.sec),'sm ghost'))))}
 catch(e){scl.replaceChildren()}finally{sb.disabled=false}}
 const ps=h('b'),pb=btn('',null,'sm ghost');
 const pdraw=p=>{ps.textContent=p.on?t('apOn')+', '+p.ssid+(p.off_in=='client'?', '+t('apClient'):typeof p.off_in=='number'?', '+t('apOffIn')+' '+Math.max(1,Math.ceil(p.off_in/60))+' '+t('apMin'):''):t('apOff');
@@ -187,7 +190,8 @@ const save=async()=>{Object.assign(c,await put('/api/config/radio',{st:c.st}));t
 const has=u=>c.st.some(s=>s.url==u);
 const addSt=async s=>{if(c.st.length>=(c.max||50))return toast(t('full'),1);s.id=c.st.reduce((m,x)=>Math.max(m,x.id),0)+1;s.name=s.name.slice(0,48);c.st.push(s);await save();draw()};
 const edit=async s=>{const r=await askForm(s?t('edit'):t('addSt'),[['name',t('name'),{value:s?s.name:'',required:true,maxLength:48}],['url',t('url'),{value:s?s.url:'',required:true,type:'url',maxLength:400}],['type',t('type'),{tag:'select',opts:stTypes,value:s?s.type:'stream'}]]);
-if(!r)return;if(s){Object.assign(s,r);await save();draw()}else await addSt(r);show('list')};
+if(!r)return;if(!s&&r.type=='stream')r.type=/youtu\.?be/i.test(r.url)?'youtube':/\.m3u8/i.test(r.url)?'hls':'stream';
+if(s){Object.assign(s,r);await save();draw()}else await addSt(r);show('list')};
 const isNow=s=>st.play&&st.play.id==s.id&&st.play.st!='stop';
 // stream numbers under the playing station + a hint when something is off (docs/firmware_v0.2.0.md, 4.3)
 const netTxt=()=>{const p=st.play||{},n=p.net;if(!n)return['',''];
@@ -235,158 +239,14 @@ return h('div',{class:'split'},h('div',{class:'side'},h('h1',0,t('nRadio')),h('p
 h('div',0,h('label',{class:'vol'},h('b',{style:'width:auto'},t('vol')),vol,vb)),
 h('div',0,h('b',0,t('nSleep')),chips,lt,h('form',{class:'row',onsubmit:e=>{e.preventDefault();setS(cu.m)}},h('div',{class:'grow'},bind(cu,'m',{type:'number',min:1,max:240,'aria-label':t('custom')})),h('button',{class:'ghost'},t('on'))))),right)}
 
-async function pAlarm(){
-const[c,r]=await Promise.all([api('/api/config/alarms'),api('/api/config/radio')]);const box=h('div');
-const sounds=[['chime',t('chime')],...r.st.map(s=>['st'+s.id,'Radio: '+s.name])];
-const addB=btn(t('addAlarm'),()=>{c.al.push({on:true,h:7,m:0,days:31,snd:'chime',st:0});draw()},'ghost');
-const one=(a,i)=>{const hm=()=>pad(a.h)+':'+pad(a.m),tm=h('input',{class:'tm',value:hm(),inputmode:'numeric',maxLength:5,placeholder:'HH:MM',autocomplete:'off','aria-label':t('nAlarm')+' '+(i+1)});
-// always 24 h (type=time follows the browser's locale and may show AM/PM): digits only, ":" added, kept only when valid
-const dig=()=>tm.value.replace(/\D/g,'').slice(0,4),take=(x,y)=>{const ok=x<24&&y<60;if(ok){a.h=x;a.m=y}return ok};
-tm.oninput=()=>{const d=dig();tm.value=d.length>2?d.slice(0,2)+':'+d.slice(2):d;tm.setCustomValidity(d.length==4&&take(+d.slice(0,2),+d.slice(2))?'':'00:00-23:59')};
-tm.onblur=()=>{const d=dig();if(d.length==3)take(+d[0],+d.slice(1));tm.value=hm();tm.setCustomValidity('')};
-const s={v:a.snd=='radio'&&r.st.some(x=>x.id==a.st)?'st'+a.st:'chime'},se=bind(s,'v',{tag:'select',opts:sounds});
-se.addEventListener('change',()=>{if(s.v=='chime'){a.snd='chime';a.st=0}else{a.snd='radio';a.st=+s.v.slice(2)}});
-const days=h('div',{class:'days'},t('days').map((d,b)=>{const e=btn(d,()=>{a.days^=1<<b;e.classList.toggle('on')},a.days>>b&1?'on':'');return e}));
-return h('div',{class:'al'},row(bind(a,'on',{type:'checkbox',class:'sw','aria-label':t('on')}),tm,h('span',{class:'sp'}),btn(ic('x',18),()=>{c.al.splice(i,1);draw()},'ic bd',t('del'))),
-grp('',days),fld(t('sound'),se))};
-const draw=()=>{addB.disabled=c.al.length>=(c.max||5);box.replaceChildren(...c.al.map(one))};draw();
-const save=async()=>{Object.assign(c,await put('/api/config/alarms',{snooze:c.snooze,al:c.al}));draw();toast(t('saved'))};
-return[sec(t('maxAl'),h('p',{class:'muted'},t('once')),box,h('div',{class:'row',style:'margin-top:16px'},addB,btn(t('save'),save))),sec(t('opts'),h('div',{class:'lim'},fld(t('snooze'),bind(c,'snooze',{type:'number',min:1,max:30})),
-btn(t('save'),save)))]}
-
-async function pWx(){const c=await api('/api/config/weather'),cur=h('div'),res=h('ul',{class:'list'}),f={q:''};
-const drawC=()=>{const n=c.now;cur.replaceChildren(...[h('div',{class:'stn'},c.name||t('none')),c.lat!=null?h('p',{class:'muted'},c.lat.toFixed(3)+', '+c.lon.toFixed(3)):null,
-n?h('p',0,wxT(n.code)+', '+n.t+'°, '+t('hilo')+' '+n.hi+'°/'+n.lo+'°'):null].filter(Boolean))};
-const save=async()=>{Object.assign(c,await put('/api/config/weather',{on:c.on,name:c.name,lat:c.lat,lon:c.lon,unit:c.unit}));drawC();toast(t('saved'))};
-const find=async e=>{e.preventDefault();const q=f.q.trim();if(!q)return;res.replaceChildren(h('li',{class:'muted'},t('loading')));
-let j;try{j=await(await fetch(GEO+'?'+new URLSearchParams({name:q,count:8,language:lang,format:'json'}))).json()}catch(x){return res.replaceChildren(h('li',{class:'err'},t('extErr')))}
-const rs=j.results||[];res.replaceChildren(...(rs.length?rs.map(x=>h('li',0,h('div',{class:'main'},h('b',0,x.name),h('small',0,[x.admin1,x.country,x.latitude.toFixed(2)+', '+x.longitude.toFixed(2)].filter(Boolean).join(', '))),
-btn(t('choose'),async()=>{Object.assign(c,{name:x.name.replace(/Ð/g,'Đ').replace(/ð/g,'đ').slice(0,48),lat:+x.latitude.toFixed(4),lon:+x.longitude.toFixed(4)});await save();res.replaceChildren()},'sm ghost'))):[h('li',{class:'muted'},t('noRes'))]))};
-drawC();
-return[sec(t('curLoc'),cur),sec(t('findCity'),h('form',{class:'row',onsubmit:find},h('div',{class:'grow'},bind(f,'q',{type:'search',placeholder:t('cityPh'),'aria-label':t('findCity')})),h('button',0,t('search'))),res,h('p',{class:'muted',style:'margin-top:8px'},'open-meteo.com')),
-sec(t('opts'),h('div',{class:'lim'},sw(c,'on',t('wxOn')),fld(t('unit'),bind(c,'unit',{tag:'select',opts:[['c','°C'],['f','°F']]})),btn(t('save'),save)))]}
-
-// Settings > Appearance: theme cards (apply at once + undo), screen, night mode, effects, web-only option
-async function pLook(){const[c,l]=await Promise.all([api('/api/config/display'),api('/api/themes')]);
-THS=l.themes||[];c.theme=c.theme||l.current||'swiss';c.night_mode=c.night_mode||(c.night===false?'off':'auto');c.fx=c.fx||'full';
-const grid=h('div',{class:'themes',role:'radiogroup','aria-label':t('theme')}),bad=new Set(),nm=x=>x.name[lang]||x.name.vi;
-const ph=id=>{const e=h('div',{class:'pv ph','aria-hidden':'true'},h('b',0,'07:30'),h('i'),h('s')),st=tvars(id);
-if(st)for(const k of['--bg','--surface','--text','--dim','--line','--accent','--accent2','--font-display','--display-stretch'])e.style.setProperty(k,st.getPropertyValue(k));return e};
-const fxSec=h('div',{'data-audit':'theme'}); // shown only for themes with effects (audit.mjs skips it)
-const draw=()=>{const cur=THS.find(x=>x.id==c.theme);fxSec.hidden=!!cur&&cur.fx===false;
-grid.replaceChildren(...THS.map(x=>{const on=x.id==c.theme;let pv;
-if(bad.has(x.id))pv=ph(x.id);else{pv=h('img',{class:'pv',src:x.preview,alt:'',loading:'lazy'});pv.onerror=()=>{bad.add(x.id);pv.replaceWith(ph(x.id))}}
-return h('label',{class:'tc'+(on?' on':'')},h('input',{type:'radio',name:'th',value:x.id,checked:on,class:'vh',onchange:()=>pick(x.id)}),pv,
-h('span',{class:'nm'},nm(x),x.default?h('em',0,t('defT')):null),h('small',0,x.desc[lang]||x.desc.vi))}))};
-const pick=async(id,undo)=>{const prev=c.theme;if(id==prev)return;
-try{Object.assign(c,await put('/api/config/display',{theme:id}))}catch(e){draw();return}
-setTheme(c.theme,(THS.find(x=>x.id==c.theme)||{}).fonts);draw();
-const x=THS.find(y=>y.id==c.theme);if(!undo)toast(t('themeOk')+(x?nm(x):c.theme),0,[t('undo'),()=>pick(prev,1)])};
-const save=async()=>{const{tz,night,...b}=c;Object.assign(c,await put('/api/config/display',b));html.dataset.fx=c.fx;toast(t('saved'))};
-const fx=bind(c,'fx',{tag:'select',opts:opt('fxs')});fx.addEventListener('change',save);
-const w={v:ls('webT')=='swiss'?'swiss':'device'},ws=bind(w,'v',{tag:'select',opts:opt('webs')});ws.addEventListener('change',()=>{ls('webT',w.v);setTheme()});
-fxSec.append(fld(t('fx'),fx,t('fxHint')));
-draw();
-return[sec(t('theme'),grid,h('a',{class:'btn ghost',href:SHOT,target:'_blank',rel:'noopener'},t('shot'))),
-sec(t('screen'),h('div',{class:'lim'},rng(c,'bri',t('bri')),rng(c,'idle_bri',t('idleBri')),fld(t('idleS'),bind(c,'idle_s',{type:'number',min:0,max:3600})),fld(t('sleepS'),bind(c,'sleep_s',{type:'number',min:0,max:3600}),t('sleepHint')),sw(c,'h24',t('h24')),
-fld(t('devLang'),bind(c,'lang',{tag:'select',opts:[['vi','Tiếng Việt'],['en','English']]})),fld(t('tz'),h('input',{value:t('tzV'),readOnly:true})),btn(t('save'),save))),
-sec(t('night'),h('div',{class:'lim'},fld(t('night'),bind(c,'night_mode',{tag:'select',opts:opt('nm')})),h('div',{class:'two'},fld(t('from'),bind(c,'n_from',{tag:'select',opts:hours()})),fld(t('to'),bind(c,'n_to',{tag:'select',opts:hours()}))),
-rng(c,'n_bri',t('nBri')),btn(t('save'),save))),
-sec(t('fx'),h('div',{class:'lim'},fxSec,fld(t('web'),ws,t('webHint'))))]}
-
-const FUR={tabby:'repeating-linear-gradient(135deg,#8a8070 0 5px,#4e463c 5px 9px)',orange:'repeating-linear-gradient(135deg,#f0a04b 0 5px,#c8742a 5px 9px)',black:'#222',white:'#f7f4ee',calico:'conic-gradient(#f7f4ee 0 35%,#e08a3c 0 68%,#2a2a2a 0)',gray:'#8e9198'};
-// Meow Coding: the agent sessions the PC agent reports (refreshed every 3 s) + the cat's options
-const fTok=n=>n>=1e9?(n/1e9).toFixed(1)+'B':n>=1e6?(n/1e6).toFixed(1)+'M':n>=1e3?(n/1e3).toFixed(1)+'K':String(n|0);
-async function pCat(){let c=await api('/api/config/cat');const sbox=h('div'),fb=h('div',{class:'furs'});
-const bar=(l,v,x)=>v==null?h('span'):h('div',{class:'stat'},h('span',0,l),h('div',{class:'bar'+(v>=80?' low':'')},h('div',{style:'width:'+Math.min(100,v)+'%'})),h('small',0,v+'%'),x);
-const one=x=>h('div',{class:'cs'},h('div',{class:'stn'},x.name||x.dir),h('p',{class:'muted'},[x.model,x.dir,x.br,x.tok&&fTok(x.tok)+' tok'].filter(Boolean).join(' · ')),
-h('p',{class:x.st=='wait'||x.st=='err'?'err':''},[t('cst')[x.st],fMS(x.for|0),x.act&&(t('acts')[x.act]||t('acts').tool)].filter(Boolean).join(' · ')),bar('Context',x.ctx));
-const lim=k=>{const L=(c.st||{}).lim||{},r=L[k+'r'];return bar(t(k),L[k],r&&h('small',{class:'muted'},t('limAt',{t:new Date(r*1e3).toLocaleString(lang,{weekday:k=='d7'?'short':void 0,hour:'2-digit',minute:'2-digit'})})))};
-const drawS=()=>{const st=c.st||{},ss=st.s||[];sbox.replaceChildren(lim('h5'),lim('d7'),...(ss.length?ss.map(one):[h('p',{class:'muted'},t(st.pc?'codeNone':'codeOff'))]))};
-const drawF=()=>fb.replaceChildren(...Object.entries(t('furs')).map(([k,l])=>h('label',{class:c.fur==k?'on':''},h('input',{type:'radio',name:'fur',value:k,checked:c.fur==k,onchange:()=>{c.fur=k;drawF()}}),h('span',{class:'swatch',style:'background:'+FUR[k]}),l)));
-drawS();drawF();every(async()=>{try{c.st=(await api('/api/config/cat',{quiet:1})).st;drawS()}catch(e){}},3000);
-return[sec(t('codeSt'),h('div',{class:'lim'},sbox)),sec(t('opts'),h('div',{class:'lim'},fld(t('catName'),bind(c,'name',{maxLength:16})),grp(t('fur'),fb),sw(c,'show',t('catShow')),sw(c,'snd',t('catSnd')),sw(c,'clap',t('clap')),
-btn(t('save'),async()=>{const st=c.st;c=Object.assign(c,await put('/api/config/cat',{name:c.name,fur:c.fur,clap:c.clap,show:c.show,snd:c.snd}));c.st=c.st||st;drawS();toast(t('saved'))})))]}
-
-async function pNotify(){const c=await api('/api/config/notify'),hl=h('ol',{class:'log'}),ex=h('pre'),tk={v:c.token};
-const ti=bind(tk,'v',{type:'password',readOnly:true,style:'font-family:var(--font-data)','aria-label':t('token')});
-const drawEx=()=>{const H=location.host||'meowbox-xxxx.local',T=c.token;tk.v=ti.value=T;ex.textContent=
-`curl -X POST http://${H}/api/notify -H "Authorization: Bearer ${T}" -H "Content-Type: application/json" -d '{"title":"Build xong","text":"esp32 OK","sound":"chime","priority":"normal","duration":10}'\n\ncurl -X POST http://${H}/api/notify/audio -H "Authorization: Bearer ${T}" -H "Content-Type: audio/mpeg" --data-binary @tieng.mp3\n\n# PowerShell\nInvoke-RestMethod -Method Post -Uri http://${H}/api/notify -Headers @{Authorization="Bearer ${T}"} -ContentType "application/json; charset=utf-8" -Body '{"text":"Xong"}'`};
-const loadH=async()=>{const r=await api('/api/notify/history',{tok:c.token});hl.replaceChildren(...(r.items.length?r.items.map(n=>h('li',{class:n.priority=='high'?'hi':''},h('time',0,fHr(n.ts)),h('span',0,h('b',0,(n.title?n.title+': ':'')+n.text),h('br'),h('small',{class:'muted'},[fT(n.ts),t('pr')[n.priority]||n.priority,t('snd')[n.sound]||n.sound,n.src].join(', '))))):[h('li',{class:'muted'},t('none'))]))};
-const m={title:t('testT'),text:t('testX'),sound:'chime',priority:'normal',duration:c.dur};
-drawEx();loadH();
-return[sec(t('token'),h('div',{class:'lim'},row(h('div',{class:'grow'},ti),btn(t('show'),()=>ti.type=ti.type=='password'?'text':'password','sm ghost'),btn(t('copy'),()=>copy(c.token),'sm ghost')),
-h('p',{style:'margin-top:12px'},btn(t('regen'),async()=>{if(await ask(t('regen'),t('regenQ'),t('regen'),1)){Object.assign(c,await put('/api/config/notify',{regen:true}));drawEx();toast(t('saved'))}},'sm danger')))),
-sec(t('test'),h('form',{class:'lim',onsubmit:async e=>{e.preventDefault();const B=s=>new TextEncoder().encode(s||'').length;if(B(m.title)>48||B(m.text)>200)return toast(t('tooLong',{t:48,n:200}),1);await api('/api/notify',{b:m,tok:c.token});toast(t('sent'));setTimeout(loadH,500)}},
-fld(t('title'),bind(m,'title',{maxLength:48})),fld(t('text'),bind(m,'text',{required:true,maxLength:200})),
-h('div',{class:'two'},fld(t('sound'),bind(m,'sound',{tag:'select',opts:opt('snd')})),fld(t('prio_'),bind(m,'priority',{tag:'select',opts:opt('pr')}))),
-fld(t('dur'),bind(m,'duration',{type:'number',min:1,max:300})),h('button',0,t('test')))),
-sec(t('nset'),h('div',{class:'lim'},fld(t('dur'),bind(c,'dur',{type:'number',min:1,max:300})),rng(c,'vol',t('vol')),sw(c,'quiet_low',t('quiet')),
-btn(t('save'),async()=>{Object.assign(c,await put('/api/config/notify',{dur:c.dur,vol:c.vol,quiet_low:c.quiet_low}));toast(t('saved'))}))),
-sec(t('hist'),hl,btn(t('refresh'),loadH,'lk')),sec(t('ex'),ex)]}
-
-async function pPc(){const c=await api('/api/config/pc'),g=h('div');
-const rl=h('p',{class:'muted'}),rb=btn(t('relayTest'),async()=>{rb.disabled=true;rl.className='muted';rl.textContent=t('relayTesting');
-try{const r=await api('/api/pc/relay_test',{b:{},quiet:1});rl.className=r.ok?'okc':'err';rl.textContent=r.ok?t('relayOk',{ms:r.ms}):t('relayFail',{e:t('relayE')[r.err]||r.err})}
-catch(e){rl.className='err';rl.textContent=t('err')+': '+e.message}rb.disabled=false},'ghost sm');
-// agent version vs the protocol this firmware speaks (docs/firmware_v0.2.0.md, 2.6)
-const old=s=>s.proto>=0&&s.proto<(s.proto_need||1);
-const draw=()=>{const s=c.st||{};g.replaceChildren(kv([[t('pcSt'),s.on?t('pcOn'):t('pcOff'),null,s.on?'okc':''],['PC',s.name||'—',s.ip],['Agent',s.ver||(s.proto==0?t('agentOld'):'—'),old(s)?t('agentUpd'):null,'err'],[t('seen'),s.on?s.seen+' '+t('ago'):'—']]),
-h('p',0,rb),rl,h('p',0,h('a',{href:'https://github.com/phuc4real/meowbox-esp32/releases',target:'_blank',rel:'noopener',class:'lk'},t('agentGet')+' ↗')))};
-draw();every(async()=>{try{c.st=(await api('/api/config/pc',{quiet:1})).st;draw()}catch(e){}},5000);
-return[sec(t('pcSt'),g),sec(t('opts'),h('div',{class:'lim'},h('p',{class:'muted'},t('pcHint')),sw(c,'auto',t('auto')),h('div',{class:'two'},fld(t('pcHost'),bind(c,'host',{placeholder:'192.168.1.10'})),fld(t('port'),bind(c,'port',{type:'number',min:1,max:65535}))),
-btn(t('save'),async()=>{Object.assign(c,await put('/api/config/pc',{host:c.host.trim(),port:c.port,auto:c.auto}));draw();toast(t('saved'))})))]}
-
-async function waitBack(msg){const p=h('p',0,msg+' '+t('waiting'));main.replaceChildren(p);const t0=Date.now();await new Promise(r=>setTimeout(r,4000));
-while(Date.now()-t0<120000){try{const r=await fetch('/api/session',{cache:'no-store'});if(r.status<500){toast(t('back'));return location.reload()}}catch(e){}await new Promise(r=>setTimeout(r,2000))}
-p.textContent=t('netErr')}
-// ---------- firmware update from GitHub Releases (docs/firmware_v0.2.0.md, 3.5; API.md "Update") ----------
-let updAvail=null;
-const updErr=e=>t('updE')[e]||e;
-async function updSec(){let u=await api('/api/update');const cfg={auto:!!u.auto};
-const box=h('div'),stat=h('p',{class:'muted'}),pr=h('progress',{max:100,value:0,hidden:true}),pt=h('small',{class:'muted'});
-const chk=btn(t('updCheck'),async()=>{chk.disabled=true;try{u=await api('/api/update/check',{b:{},quiet:1});draw();poll()}catch(e){chk.disabled=false;if(e.message!='auth')toast(updErr(e.message),1)}},'ghost sm');
-const go=async()=>{if(!await ask(t('updGo'),t('updQ',{v:u.new}),t('updGo')))return;
-try{u=await api('/api/update',{b:{ver:u.new},quiet:1});poll()}catch(e){toast(updErr(e.message),1);if(e.message=='stale')chk.click()}};
-let pt_=null;const poll=()=>{if(pt_)return;pt_=setInterval(async()=>{try{u=await api('/api/update',{quiet:1})}catch(e){return}
-draw();if(u.state=='reboot'){clearInterval(pt_);pt_=null;waitBack(t('updReboot'))}else if(!['check','download','verify'].includes(u.state)){clearInterval(pt_);pt_=null}},1000);timers.push(pt_)};
-const draw=()=>{const busy=['check','download','verify','reboot'].includes(u.state);chk.disabled=busy;
-stat.textContent=t('updCur',{v:u.cur})+' · '+(u.state=='check'?t('updChecking'):u.checked?t('updChecked',{t:fT(u.checked)}):t('updNever'));
-pr.hidden=!['download','verify'].includes(u.state);pr.value=u.pct||0;
-pt.textContent=u.state=='download'?t('updDl',{p:u.pct||0}):u.state=='verify'?t('updVerify'):u.state=='reboot'?t('updReboot'):'';
-const k=[];
-if(u.last&&u.last.ver)k.push(h('p',{class:u.last.err?'err':'okc'},u.last.err?t('updRb',{v:u.last.ver,c:u.cur}):t('updOk',{v:u.last.ver})));
-if(u.state=='error'&&u.err)k.push(h('p',{class:'err'},updErr(u.err)));
-if(u.new){updAvail=u.new;const n=(u.notes&&(u.notes[lang]||u.notes.vi))||[];
-k.push(h('div',{class:'upd'},h('b',0,t('updNew',{v:u.new})+(u.date?' ('+u.date+')':'')),n.length?h('ul',0,n.map(x=>h('li',0,x))):null,
-/^https:\/\//.test(u.page||'')?h('a',{href:u.page,target:'_blank',rel:'noopener',class:'lk'},t('updMore')+' ↗'):null,
-u.usb_only?h('p',{class:'err'},t('updUsb')):busy?null:h('p',0,btn(t('updGo'),go,'',t('updGo')))))}
-else if(u.checked&&u.state!='check'){updAvail=null;k.push(h('p',{class:'muted'},t('updNone')))}
-box.replaceChildren(...k);drawNav()};
-const au=sw(cfg,'auto',t('updAuto'));au.querySelector('input').addEventListener('change',async()=>{try{await put('/api/config/update',{auto:cfg.auto});toast(t('saved'))}catch(e){}});
-draw();if(['check','download','verify'].includes(u.state))poll();
-return[h('div',{class:'row'},stat,chk),pr,pt,box,fld('',au,t('updAutoHint'))]}
-async function pSys(){const s=await api('/api/status'),fi=h('input',{type:'file',accept:'.bin,application/octet-stream'}),pr=h('progress',{max:100,value:0,hidden:true}),pt=h('small',{class:'muted'});
-const up=btn(t('upload'),async()=>{const f=fi.files[0];if(!f)return;
-if(f.size>MAXFW)return toast(t('otaBig'),1);if(new Uint8Array(await f.slice(0,1).arrayBuffer())[0]!=0xE9)return toast(t('otaBad'),1);
-up.disabled=true;pr.hidden=false;const x=new XMLHttpRequest();x.open('POST','/api/ota');x.setRequestHeader('Content-Type','application/octet-stream');
-x.upload.onprogress=e=>{if(e.lengthComputable){pr.value=e.loaded/e.total*100;pt.textContent=Math.round(pr.value)+'%, '+fB(e.loaded)+' / '+fB(e.total)}};
-x.onload=()=>{up.disabled=false;if(x.status==200){toast(t('otaOk'));waitBack(t('otaOk'))}else{let e;try{e=JSON.parse(x.responseText).err}catch(_){e=x.status}if(x.status==401)return showLogin();toast(t('err')+': '+e,1)}};
-x.onerror=()=>{up.disabled=false;toast(t('netErr'),1)};x.send(f)});
-let lg=null;try{lg=await api('/api/log',{quiet:1})}catch(_){}
-const lines=a=>a.length?h('pre',0,a.join('\n')):h('p',{class:'muted'},t('logNone'));
-const logSec=lg&&sec(t('logT'),kv([[t('logReason'),t('rs')[lg.reason]||lg.reason,'#'+lg.boot],lg.prev&&[t('logPrev'),fUp(lg.prev.up_s),t('minL')+' '+fB(lg.prev.int_min)]]),h('details',{class:'ota',open:lg.prev_log.length>0},h('summary',0,t('logPrevL')+' ('+lg.prev_log.length+')'),lines(lg.prev_log)),h('details',{class:'ota'},h('summary',0,t('logNowL')+' ('+lg.log.length+')'),lines(lg.log)),h('details',{class:'ota'},h('summary',0,t('logBoots')),h('pre',0,lg.boots.map(b=>'#'+b.n+'  '+(t('rs')[b.reason]||b.reason)+(b.up_s?'  ('+t('logRan')+' '+fUp(b.up_s)+')':'')).join('\n'))));
-return[sec(t('dev'),kv([[t('ver'),s.ver,s.build],[t('up'),fUp(s.up)],[t('ip'),s.ip,s.mode=='ap'?t('apMode'):s.ssid],[t('heap'),fB(s.heap),t('minL')+' '+fB(s.heap_min)],[t('psram'),fB(s.psram),t('tot')+' '+fB(s.psram_tot)],[t('time'),fT(s.time),'ICT (UTC+7)']])),logSec,
-sec(t('ota'),h('div',{class:'lim'},...await updSec(),h('details',{class:'ota'},h('summary',0,t('updFile')),h('p',0,t('otaHint')),fld(t('ota'),fi),pr,pt,h('p',{style:'margin-top:12px'},up)))),
-sec(t('chpw'),pwForm(()=>0)),
-sec(t('nSys'),row(btn(t('reboot'),async()=>{if(await ask(t('reboot'),t('rebootQ'),t('reboot'))){await api('/api/reboot',{b:{}});waitBack(t('reboot'))}},'ghost'),btn(t('logout'),logout,'ghost'))),
-sec(t('danger'),h('div',{class:'lim'},h('p',{class:'muted'},t('dataQ')),btn(t('dataReset'),async()=>{if(await ask(t('dataReset'),t('dataQ'),t('dataReset'),1)){await api('/api/factory_reset',{b:{confirm:true,scope:'data'}});waitBack(t('dataOk'))}},'danger'),
-h('p',{class:'muted'},t('factoryQ')),btn(t('factory'),async()=>{if(await ask(t('factory'),t('factoryQ'),t('factory'),1)){await api('/api/factory_reset',{b:{confirm:true,scope:'all'}});main.replaceChildren(h('p',0,t('factoryOk')))}},'danger')))]}
-
 // ---------- shell ----------
 // key: [nav icon (0 = only in the settings sub-nav), label, page, settings group]
-const R={ov:['home','nOv',pOv],radio:['radio','nRadio',pRadio],alarm:['alarm','nAlarm',pAlarm],cat:['cat','nCat',pCat],notify:['bell','nNotify',pNotify],pc:['pc','nPc',pPc],
-look:['set','nLook',pLook,1],wifi:[0,'nWifi',pWifi,1],wx:[0,'nWx',pWx,1],sys:[0,'nSys',pSys,1]};
+// a page given by name is in pages.js, loaded the first time one of them is opened
+const R={ov:['home','nOv',pOv],radio:['radio','nRadio',pRadio],alarm:['alarm','nAlarm','pAlarm'],cat:['cat','nCat','pCat'],notify:['bell','nNotify','pNotify'],pc:['pc','nPc','pPc'],
+look:['set','nLook','pLook',1],wifi:[0,'nWifi',pWifi,1],wx:[0,'nWx','pWx',1],sys:[0,'nSys','pSys',1]};
+let updAvail=null; // newer firmware on GitHub: a dot on the nav (set by the system page, pages.js)
+let more=null;const page=async f=>{if(typeof f!='string')return f;
+more=more||new Promise((ok,no)=>document.head.append(h('script',{src:mbP('p','pages'),onload:ok,onerror:()=>{more=null;no(Error('pages'))}})));await more;return window[f]};
 const ALIAS={disp:'look',sleep:'radio'},OWNH1={ov:1,radio:1};
 const cur=()=>{let k=location.hash.slice(2);k=ALIAS[k]||k;return R[k]?k:'ov'};
 const menu=o=>{nav.classList.toggle('open',!!o);$('#menu').setAttribute('aria-expanded',!!o)};
@@ -396,29 +256,33 @@ let seq=0;
 async function route(){if(!authed)return;timers.forEach(clearInterval);timers=[];onVis=null;closePop();const k=cur(),my=++seq,r=R[k];drawNav();menu(0);
 main.replaceChildren(h('p',{class:'muted'},t('loading')));
 const head=()=>[OWNH1[k]?null:h('h1',0,t(r[3]?'nSet':r[1])),r[3]?h('div',{class:'subnav'},Object.keys(R).filter(x=>R[x][3]).map(x=>h('a',{href:'#/'+x,class:x==k?'on':'','aria-current':x==k?'page':null},t(R[x][1])))):null].filter(Boolean);
-try{const n=await r[2]();if(my==seq)main.replaceChildren(...head(),...[n].flat().filter(Boolean))}
+try{const n=await(await page(r[2]))();if(my==seq){main.replaceChildren(...head(),...[n].flat().filter(Boolean));const hh=main.querySelector('h1');if(hh&&document.activeElement!=document.body){hh.tabIndex=-1;hh.focus({preventScroll:true})}}}
 catch(e){if(my==seq&&authed)main.replaceChildren(...head(),h('p',{class:'err'},t('loadErr')),btn(t('refresh'),route))}}
 function pwForm(ok){const pw={old:'',new:'',n2:''};return h('form',{class:'lim',onsubmit:async e=>{e.preventDefault();if(pw.new!=pw.n2)return toast(t('pwMis'),1);if(pw.new.length<6||pw.new.length>32)return toast(t('pwLen'),1);
 try{await api('/api/password',{b:{old:pw.old,new:pw.new},quiet:1});toast(t('pwOk'));e.target.reset();pw.old=pw.new=pw.n2='';ok()}catch(x){toast(x.status==403?t('badOld'):t('err')+': '+x.message,1)}}},
 fld(t('oldPw'),bind(pw,'old',{type:'password',autocomplete:'current-password',required:true})),fld(t('newPw'),bind(pw,'new',{type:'password',autocomplete:'new-password',required:true,minLength:6,maxLength:32})),
-fld(t('newPw2'),bind(pw,'n2',{type:'password',autocomplete:'new-password',required:true})),h('button',0,t('chpw')))}
+fld(t('newPw2'),bind(pw,'n2',{type:'password',autocomplete:'new-password',required:true})),eye(),h('button',0,t('chpw')))}
 // still on the published default password: nothing else until it is changed (the API answers 403 def_pw)
 let mustCh=0;
-function mustPw(){authed=false;mustCh=1;loginShown=false;shell(false);main.replaceChildren(h('div',{class:'login'},h('div',{class:'panel'},logo(56),h('h1',0,t('chpw')),h('p',0,t('defPw')),pwForm(()=>{mustCh=0;enter(false)}))))}
+// "show password" for the password fields of its form
+const eye=()=>h('label',{class:'swl'},h('input',{type:'checkbox',class:'sw',onchange:e=>e.target.form.querySelectorAll('[autocomplete$=password]').forEach(i=>i.type=e.target.checked?'text':'password')}),h('span',0,t('showPw')));
+const fWait=s=>s>=60?Math.ceil(s/60)+' '+t('min'):s+' s';
+function mustPw(){authed=false;mustCh=1;loginShown=false;shell(false);main.replaceChildren(h('div',{class:'login'},h('div',{class:'panel'},logo(56),h('h1',0,t('chpw')),h('p',0,t('defPw')),pwForm(()=>{mustCh=0;enter(false)}))));main.querySelector('input').focus()}
 function shell(on){nav.hidden=!on;$('#logout').hidden=!on;$('#menu').hidden=!on;if(!on)menu(0)}
 function showLogin(){authed=false;mustCh=0;timers.forEach(clearInterval);timers=[];onVis=null;shell(false);if(loginShown)return;loginShown=true;
 const o={user:'meowbox',pass:''},msg=h('p',{class:'err',role:'alert'});
 main.replaceChildren(h('div',{class:'login'},h('div',{class:'panel'},logo(56),h('h1',0,'MeowBox'),h('form',{onsubmit:async e=>{e.preventDefault();msg.textContent='';
 try{const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(o)});const j=await r.json().catch(()=>({}));
-if(r.ok)enter(j.def_pw);else msg.textContent=t(r.status==429?'tooMany':'badLogin')}catch(x){msg.textContent=t('netErr')}}},
-fld(t('user'),bind(o,'user',{autocomplete:'username',required:true})),fld(t('pass'),bind(o,'pass',{type:'password',autocomplete:'current-password',required:true})),msg,h('button',{type:'submit'},t('login'))))));
+if(r.ok)enter(j.def_pw);else msg.textContent=r.status==429?t('tooMany',{w:fWait(j.retry||30)}):t('badLogin')}catch(x){msg.textContent=t('netErr')}}},
+fld(t('user'),bind(o,'user',{autocomplete:'username',required:true})),fld(t('pass'),bind(o,'pass',{type:'password',autocomplete:'current-password',required:true})),eye(),msg,h('button',{type:'submit'},t('login'))),h('p',{class:'muted'},t('loginHelp')))));
 const p=main.querySelector('[type=password]');p&&p.focus()}
 function enter(defPw){loginShown=false;if(defPw)return mustPw();authed=true;shell(true);syncTheme();route();
 api('/api/status',{quiet:1}).then(s=>{if(s.upd){updAvail=s.upd;drawNav()}}).catch(()=>{})}
 async function logout(){try{await fetch('/api/logout',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})}catch(e){}showLogin()}
 async function setLang(l){try{L=await loadLang(l)}catch(e){return toast(t('netErr'),1)}
-lang=l;ls('lang',l);html.lang=l;$('#lang').textContent=l=='vi'?'EN':'VI';$('#logout').title=t('logout');
+lang=l;ls('lang',l);html.lang=l;names();
 if(authed)route();else if(mustCh)mustPw();else{loginShown=false;showLogin()}}
+function names(){const g=$('#lang'),o=$('#logout');g.textContent=lang=='vi'?'EN':'VI';g.setAttribute('aria-label',t('langSw'));o.title=t('logout');o.setAttribute('aria-label',t('logout'))}
 $('#lang').onclick=()=>setLang(lang=='vi'?'en':'vi');
 $('#menu').onclick=()=>menu(!nav.classList.contains('open'));
 $('#logout').onclick=logout;
@@ -428,7 +292,7 @@ addEventListener('keydown',e=>{if(e.key=='Escape')closePop()});
 (async()=>{setTheme(html.dataset.theme);
 // strings first: index.html already started fetching them (window.LP) in parallel with app.js
 try{L=await(window.LP||loadLang(lang))}catch(e){try{lang='vi';L=await loadLang('vi')}catch(_){}}
-html.lang=lang;$('#lang').textContent=lang=='vi'?'EN':'VI';$('#logout').title=t('logout');
+html.lang=lang;names();
 // theme before login: unauthenticated GET /api/theme
 fetch('/api/theme').then(r=>r.ok?r.json():{}).then(j=>{if(j.theme)setTheme(j.theme,j.fonts)}).catch(()=>{});
 try{const r=await fetch('/api/session');if(r.ok)enter((await r.json()).def_pw);else showLogin()}catch(e){showLogin()}})();

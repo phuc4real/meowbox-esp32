@@ -85,7 +85,7 @@ def main():
 
     srcsize, out = {}, {}   # out: served path -> raw bytes
     rename = {}             # source name -> served (hashed) name
-    names = ["themes.css", "app.css", "app.js"]
+    names = ["themes.css", "app.css", "app.js", "pages.js"]
     names += sorted(rel(f, SRC) for f in glob.glob(os.path.join(SRC, "lang", "*.json")))
     names += sorted(rel(f, SRC) for f in glob.glob(os.path.join(SRC, "theme", "*.css")))
     for n in names:
@@ -101,7 +101,8 @@ def main():
         if k != 1:
             sys.exit(f"index.html must reference {n} exactly once")
     mb = {"l": {os.path.splitext(os.path.basename(n))[0]: rename[n] for n in names if n.startswith("lang/")},
-          "t": {os.path.splitext(os.path.basename(n))[0]: rename[n] for n in names if n.startswith("theme/")}}
+          "t": {os.path.splitext(os.path.basename(n))[0]: rename[n] for n in names if n.startswith("theme/")},
+          "p": {"pages": rename["pages.js"]}}
     if idx.count("/*MB*/") != 1:
         sys.exit("index.html needs one /*MB*/ marker in its inline script")
     idx = idx.replace("/*MB*/", "window.MB=" + json.dumps(mb, separators=(",", ":")) + ";")

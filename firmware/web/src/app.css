@@ -169,7 +169,12 @@ td{padding:10px 12px 10px 0;border-bottom:1px solid var(--soft);white-space:nowr
 .furs label.on{border-color:var(--accent)}
 .furs input{position:absolute;opacity:0}
 .swatch{width:40px;height:40px;border-radius:50%;border:1px solid var(--line)}
-pre{background:var(--surface);border:1px solid var(--soft);padding:12px;overflow-x:auto;font:13px/1.5 var(--font-data);white-space:pre-wrap;word-break:break-all;margin:0}
+pre{background:var(--surface);border:1px solid var(--soft);padding:12px;overflow-x:auto;font:13px/1.5 var(--font-data);white-space:pre;margin:0}
+input[type=password]{font-family:system-ui,sans-serif!important}
+.dz+.dz{margin-top:24px;padding-top:20px;border-top:1px solid var(--soft)}
+.kv+p{margin-top:16px}
+.savebar{margin-top:24px}button.dirty{box-shadow:0 0 0 2px var(--focus)}
+.lead{font-weight:700;margin:4px 0 8px}
 code{font-family:var(--font-data)}
 progress{width:100%;height:12px;accent-color:var(--sel-bg)}
 /* overlays */
@@ -183,7 +188,7 @@ progress{width:100%;height:12px;accent-color:var(--sel-bg)}
 #toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:60;display:flex;flex-direction:column;gap:8px;width:max-content;max-width:calc(100vw - 32px)}
 #toast div{display:flex;align-items:center;gap:12px;background:var(--text);color:var(--bg);padding:8px 8px 8px 16px;min-height:44px;font-size:15px;border-radius:var(--radius)}
 #toast div.bad{background:var(--alert);color:var(--on-accent)}
-#toast button{min-height:36px;color:inherit;border-color:currentColor;background:transparent}
+#toast button{min-height:44px;color:inherit;border-color:currentColor;background:transparent}
 .login{min-height:70vh;display:flex;align-items:center;justify-content:center}
 .login .panel{width:100%;max-width:360px;border:max(1px,var(--bw)) solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:28px;background:var(--bg)}
 .login h1{font-size:48px;margin:12px 0 24px}
@@ -214,6 +219,9 @@ main{padding:32px 16px 80px}
 .themes{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .tc small{display:none}
 .two{grid-template-columns:1fr}
+.split .rc{order:-1}
+.tw td:nth-child(5),.tw th:nth-child(5){display:none}
+.days{gap:4px;flex-wrap:nowrap}.days button{min-width:0;flex:1;padding:0 2px}
 .chart .ya,.chart .pl{height:96px}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}

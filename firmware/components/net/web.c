@@ -223,6 +223,16 @@ static bool global_locked(int64_t now)
     return oldest && now - oldest < GLOBAL_WIN_US;
 }
 
+/* 429 with the seconds to wait, so the login page can say how long (30 s up to 15 min) */
+static esp_err_t send_locked(httpd_req_t *req, int64_t us)
+{
+    cJSON *r = cJSON_CreateObject();
+    cJSON_AddStringToObject(r, "err", "too_many");
+    cJSON_AddNumberToObject(r, "retry", (double)(us / 1000000 + 1));
+    httpd_resp_set_status(req, "429 Too Many Requests");
+    return web_send_json(req, r);
+}
+
 static bool known_peer(const uint8_t key[16])
 {
     for (int i = 0; i < s_known_n; i++)
@@ -546,8 +556,8 @@ static esp_err_t h_login(httpd_req_t *req)
     uint8_t key[16];
     peer_key(req, key);
     lock_t *l = lock_find(key, now);
-    if (l && now < l->until) return web_send_err(req, 429, "too_many");
-    if (global_locked(now) && !known_peer(key)) return web_send_err(req, 429, "too_many");
+    if (l && now < l->until) return send_locked(req, l->until - now);
+    if (global_locked(now) && !known_peer(key)) return send_locked(req, GLOBAL_WIN_US - (now - s_fail_at[s_fail_i]));
     cJSON *j = web_read_json(req);
     if (!j) return ESP_OK;
     const char *user = cJSON_GetStringValue(cJSON_GetObjectItem(j, "user"));

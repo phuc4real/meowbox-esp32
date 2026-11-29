@@ -361,9 +361,9 @@ class H(BaseHTTPRequestHandler):
                 del FAILS[ip]
                 f = None
             if f and now < f["until"]:
-                raise Err(429, "too_many")
+                return self.send_json({"err": "too_many", "retry": int(f["until"] - now) + 1}, 429)
             if len(FAIL_TIMES) == 10 and now - FAIL_TIMES[0] < 60 and ip not in KNOWN:
-                raise Err(429, "too_many")
+                return self.send_json({"err": "too_many", "retry": int(60 - (now - FAIL_TIMES[0])) + 1}, 429)
             b = self.body()
             pw = str(b.get("pass", ""))
             if b.get("user") == DEFAULT_USER and len(pw) <= 64 and pw_hash(S["salt"], pw) == S["pw"]:
@@ -404,7 +404,7 @@ class H(BaseHTTPRequestHandler):
             SESS.pop(self.sid(), None)
             return self.send_json({"ok": True}, headers=[("Set-Cookie", "sid=; Path=/; Max-Age=0")])
         if key == ("GET", "/api/session"):
-            return self.send_json({"user": DEFAULT_USER, "def_pw": S["def_pw"]})
+            return self.send_json({"user": DEFAULT_USER, "def_pw": S["def_pw"] and not NO_AUTH})  # --no-auth: no forced change
         if key == ("POST", "/api/password"):
             b = self.body()
             if pw_hash(S["salt"], str(b.get("old", ""))) != S["pw"]:

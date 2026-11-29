@@ -41,9 +41,9 @@
 [data-theme=brutal] button.ic.bd,[data-theme=brutal] .days button,[data-theme=brutal] .chips button{box-shadow:var(--shadow)}
 [data-theme=brutal] button:not(:disabled):active,[data-theme=brutal] .btn:active{transform:translate(3px,3px);box-shadow:none}
 [data-theme=brutal] button.on,[data-theme=brutal] .days button.on{background:var(--accent);color:var(--on-accent);border-color:var(--line)}
-[data-theme=brutal] button.danger{background:var(--alert);color:var(--text);border-color:var(--line)}
+[data-theme=brutal] button.danger{background:var(--alert);color:#fff;border-color:var(--line)}
 [data-theme=brutal] .lk{color:var(--link);box-shadow:none;min-height:44px}
-[data-theme=brutal] .err{color:var(--text);background:var(--alert);padding:0 4px}
+[data-theme=brutal] .err{color:#fff;background:var(--alert);padding:0 4px}
 [data-theme=brutal] .okc{color:var(--text);background:var(--ok);padding:0 4px}
 [data-theme=brutal] .now .tag{color:var(--text)}
 [data-theme=brutal] .list li{border-bottom-width:2px}

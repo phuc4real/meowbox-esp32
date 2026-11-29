@@ -10,6 +10,7 @@
 #include "freertos/ringbuf.h"
 #include "esp_attr.h"
 #include "esp_log.h"
+#include "utf8.h"
 #include "esp_heap_caps.h"
 #include "esp_timer.h"
 #include "esp_event.h"
@@ -717,7 +718,7 @@ esp_err_t player_play_mem(uint8_t *data, size_t len, const char *name)
     free(s_mem);
     s_mem = data;
     s_mem_len = len;
-    snprintf(s_name, sizeof(s_name), "%s", name ? name : "");
+    utf8_copy(s_name, sizeof(s_name), name); /* a long VI name must not end in half a character */
     s_title[0] = 0;
     s_url[0] = 0;
     s_id = 0;
@@ -760,7 +761,7 @@ esp_err_t player_play(const char *url, const char *name, int id)
     s_gen++;
     rb_flush();
     snprintf(s_url, sizeof(s_url), "%s", url);
-    snprintf(s_name, sizeof(s_name), "%s", name ? name : "");
+    utf8_copy(s_name, sizeof(s_name), name); /* a long VI name must not end in half a character */
     s_title[0] = 0;
     s_id = id;
     s_fmt = FMT_UNKNOWN;

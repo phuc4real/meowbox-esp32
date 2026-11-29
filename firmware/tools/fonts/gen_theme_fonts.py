@@ -220,6 +220,35 @@ def ensure_instances():
         f.save(p(rel))
 
 
+# Fonts whose default digits are old-style (Cormorant: "04" read "O4", "11" read "II" on the Zen clock). lv_font_conv
+# applies no OpenType features, so a copy maps 0-9 straight to the 'lnum' (lining) glyphs.
+LINING_DIGITS = {'src/static/CormorantGaramond-Medium.ttf', 'src/static/CormorantGaramond-SemiBoldItalic.ttf',
+                 'src/static/CormorantGaramond-Light.ttf'}
+
+
+def lining_copy(rel):
+    out = rel.replace('.ttf', '-lnum.ttf')
+    if os.path.exists(p(out)) and os.path.getmtime(p(out)) >= os.path.getmtime(p(rel)):
+        return out
+    f = TTFont(p(rel))
+    gsub = f['GSUB'].table
+    lnum = {}
+    for fr in gsub.FeatureList.FeatureRecord:
+        if fr.FeatureTag == 'lnum':
+            for li in fr.Feature.LookupListIndex:
+                for st in gsub.LookupList.Lookup[li].SubTable:
+                    lnum.update(getattr(st, 'mapping', None) or {})
+    if not lnum:
+        raise SystemExit('%s has no lnum feature' % rel)
+    for t in f['cmap'].tables:
+        for cp in range(ord('0'), ord('9') + 1):
+            if cp in t.cmap and t.cmap[cp] in lnum:
+                t.cmap[cp] = lnum[t.cmap[cp]]
+    f.save(p(out))
+    print('lining digits', out)
+    return out
+
+
 _cmaps = {}
 
 
@@ -239,6 +268,8 @@ def gen_lvgl():
     out_rel = '../../components/fonts'   # relative: keeps the "Opts:" header machine-independent
     report = []
     for name, size, src, fb_weight, kind, extra in LVGL_FONTS:
+        if src in LINING_DIGITS:
+            src = lining_copy(src)
         if kind == 'clock':
             need = [ord(c) for c in CLOCK_SYMBOLS]
             font_args = ['--font', src, '--symbols', CLOCK_SYMBOLS.replace('°', ''), '-r', '0xB0']

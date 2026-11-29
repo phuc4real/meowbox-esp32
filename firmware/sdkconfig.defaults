@@ -75,6 +75,8 @@ CONFIG_LV_BUILD_EXAMPLES=n
 CONFIG_LV_BUILD_DEMOS=n
 CONFIG_LV_USE_SYSMON=n
 CONFIG_LV_USE_SNAPSHOT=y
+# no line break after ":", so a time like 15:30 stays on one line (LVGL default " ,.;:-_)}")
+CONFIG_LV_TXT_BREAK_CHARS=" ,.;-_)}"
 
 # mDNS buffers in PSRAM: internal RAM is scarce
 CONFIG_MDNS_MEMORY_ALLOC_SPIRAM=y

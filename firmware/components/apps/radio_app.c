@@ -269,10 +269,11 @@ static void open_list(lv_event_t *e)
         snprintf(num, sizeof(num), "%d", n++);
         lv_obj_t *l = ui_label(b, UI_F_SMALL, cur ? UI_C_ACCENT : UI_C_DIM, num);
         lv_obj_align(l, LV_ALIGN_LEFT_MID, 4, 0);
-        l = ui_label(b, cur ? UI_F_TITLE : UI_F_SMALL, cur ? UI_C_ACCENT : UI_C_TEXT, nm ? nm : "?");
-        ui_dot(l);
+        l = ui_label(b, cur ? UI_F_TITLE : UI_F_SMALL, cur ? UI_C_ACCENT : UI_C_TEXT, "");
         lv_obj_set_width(l, UI_W - 2 * UI_SAFE_X - 70);
+        ui_dot(l);
         lv_obj_align(l, LV_ALIGN_LEFT_MID, 28, 0);
+        ui_set_text_fit(l, nm ? nm : "?", cur ? UI_F_TITLE : UI_F_SMALL, UI_F_SMALL); /* the current row too */
         lv_obj_add_event_cb(b, list_pick, LV_EVENT_CLICKED, (void *)(intptr_t)id);
     }
     cJSON_Delete(cfg);
@@ -310,9 +311,10 @@ static void radio_tick(lv_timer_t *t)
         snprintf(name, sizeof(name), "%s", s ? cJSON_GetStringValue(cJSON_GetObjectItem(s, "name")) : "Radio");
         cJSON_Delete(cfg);
     }
-    char nm[80];
-    snprintf(nm, sizeof(nm), "%s " LV_SYMBOL_DOWN, name);
-    ui_set_text_clean(s_name, nm);
+    /* a long name drops a font size; if it still doesn't fit (Brutalism's wide monospace) it scrolls like the title */
+    const bool fits = ui_set_text_fit(s_name, name, UI_F_BODY, UI_F_SMALL);
+    const bool scrolls = lv_label_get_long_mode(s_name) == LV_LABEL_LONG_SCROLL_CIRCULAR;
+    if (fits == scrolls) fits ? ui_dot(s_name) : ui_scroll(s_name);
     const char *tt = title[0] ? title : st == PLAYER_STOP ? ui_tr("Bấm " LV_SYMBOL_PLAY " để nghe", "Press " LV_SYMBOL_PLAY " to listen") : "";
     if (title[0]) ui_set_text_clean(s_title, title); /* stream metadata: may hold emoji */
     else if (strcmp(lv_label_get_text(s_title), tt)) lv_label_set_text(s_title, tt);
@@ -359,10 +361,12 @@ static void radio_build(lv_obj_t *t)
         lv_obj_set_style_border_color(nb, ui_lc(UI_C_LINE), 0);
     }
     lv_obj_add_event_cb(nb, open_list, LV_EVENT_CLICKED, NULL);
-    s_name = ui_label(nb, UI_F_BODY, ui_theme()->btn == THEME_BTN_RAW ? UI_C_BG : UI_C_TEXT, "Radio");
-    lv_obj_set_width(s_name, UI_W - 2 * UI_SAFE_X - 20);
+    const ui_color_t nc = ui_theme()->btn == THEME_BTN_RAW ? UI_C_BG : UI_C_TEXT;
+    s_name = ui_label(nb, UI_F_BODY, nc, "Radio");
+    lv_obj_set_width(s_name, UI_W - 2 * UI_SAFE_X - 48); /* the arrow has its own label: "…" used to cut it off */
     ui_dot(s_name);
     lv_obj_align(s_name, LV_ALIGN_LEFT_MID, 4, 0);
+    lv_obj_align(ui_label(nb, UI_F_BODY, nc, LV_SYMBOL_DOWN), LV_ALIGN_RIGHT_MID, -6, 0);
 
     s_title = ui_label(t, UI_F_SMALL, UI_C_TEXT, "");
     lv_obj_set_width(s_title, UI_W - 2 * UI_SAFE_X - 16);

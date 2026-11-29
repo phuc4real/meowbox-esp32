@@ -79,6 +79,10 @@ void ui_dot(lv_obj_t *label);
 void ui_scroll(lv_obj_t *label);
 /* lv_label_set_text() for text from outside: drops code points the label's font can't draw (emoji, symbols). */
 void ui_set_text_clean(lv_obj_t *label, const char *txt);
+/* ui_set_text_clean() in font big, or in font small when the text is wider than the label (set its width first). A
+ * one-line label keeps its one-line height. Returns false when even the small font doesn't fit (a ui_dot label is then
+ * cut with "…"). */
+bool ui_set_text_fit(lv_obj_t *label, const char *txt, ui_font_t big, ui_font_t small);
 lv_obj_t *ui_bar(lv_obj_t *parent, int w, int h, ui_color_t indicator);
 lv_obj_t *ui_rule(lv_obj_t *parent, int x, int y, int w);
 lv_obj_t *ui_header(lv_obj_t *tile, const char *left, const char *right); /* returns right label */

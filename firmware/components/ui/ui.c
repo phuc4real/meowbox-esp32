@@ -235,17 +235,57 @@ void ui_set_text_clean(lv_obj_t *label, const char *txt)
     char out[160];
     size_t o = 0;
     uint32_t i = 0;
+    bool dropped = false;
     while (txt && txt[i] && o + 5 < sizeof(out)) {
         uint32_t start = i;
         uint32_t cp = lv_text_encoded_next(txt, &i);
-        if (cp == ' ' && o == 0) continue;
+        if (cp == ' ' && (o == 0 || out[o - 1] == ' ')) continue; /* leading and doubled spaces (from dropped words) */
         lv_font_glyph_dsc_t g;
-        if (cp < 0x20 || !lv_font_get_glyph_dsc(f, &g, cp, 0) || g.resolved_font == NULL) continue;
+        if (cp < 0x20 || !lv_font_get_glyph_dsc(f, &g, cp, 0) || g.resolved_font == NULL) {
+            dropped = true;
+            continue;
+        }
         memcpy(out + o, txt + start, i - start);
         o += i - start;
     }
     out[o] = 0;
+    if (dropped) { /* "吉田美奈子 & Kazumi - Song" lost its first word: don't start or end on the "&" or "-" left behind */
+        static const char sep[] = " &-|/:,~+*"; /* ASCII only: a byte test must not cut into a UTF-8 sequence */
+        char *s = out;
+        size_t n = strlen(s);
+        for (bool cut = true; cut && n;) { /* also "()" / "[]" emptied by the dropped glyphs */
+            cut = false;
+            if (strchr(sep, s[0])) {
+                s++, n--, cut = true;
+            } else if (n >= 2 && (!strncmp(s, "()", 2) || !strncmp(s, "[]", 2))) {
+                s += 2, n -= 2, cut = true;
+            }
+            if (n && strchr(sep, s[n - 1])) {
+                n--, cut = true;
+            } else if (n >= 2 && (!strncmp(s + n - 2, "()", 2) || !strncmp(s + n - 2, "[]", 2))) {
+                n -= 2, cut = true;
+            }
+        }
+        memmove(out, s, n);
+        out[n] = 0;
+    }
     if (strcmp(lv_label_get_text(label), out) != 0) lv_label_set_text(label, out);
+}
+
+bool ui_set_text_fit(lv_obj_t *label, const char *txt, ui_font_t big, ui_font_t small)
+{
+    const lv_font_t *fb = ui_f(big);
+    lv_obj_update_layout(label);
+    int32_t w = lv_obj_get_content_width(label);
+    const lv_font_t *f = fb;
+    lv_text_attributes_t at = {.letter_space = lv_obj_get_style_text_letter_space(label, 0), .max_width = LV_COORD_MAX};
+    if (w > 0 && lv_text_get_width(txt, strlen(txt), fb, &at) > w) f = ui_f(small);
+    if (lv_obj_get_style_text_font(label, 0) != f) {
+        lv_obj_set_style_text_font(label, f, 0);
+        if (lv_label_get_long_mode(label) != LV_LABEL_LONG_WRAP) lv_obj_set_height(label, lv_font_get_line_height(f));
+    }
+    ui_set_text_clean(label, txt);
+    return w <= 0 || f == fb || lv_text_get_width(txt, strlen(txt), f, &at) <= w;
 }
 
 static void seg_draw(lv_event_t *e)
@@ -672,7 +712,16 @@ lv_obj_t *ui_overlay_show(const char *icon, const char *title, const char *text,
         lv_obj_t *b = ui_label(card, UI_F_BODY, UI_C_TEXT, text);
         lv_label_set_long_mode(b, LV_LABEL_LONG_WRAP);
         lv_obj_set_width(b, lv_pct(100));
-        lv_obj_set_style_max_height(b, 130, 0);
+        /* At most ~130 px of whole lines (5 in Swiss, 4 in Cyberpunk): a fixed max height cut the last line in half.
+         * Longer text ends with "…". */
+        const lv_font_t *f = lv_obj_get_style_text_font(b, 0);
+        const int32_t lh = lv_font_get_line_height(f), ls = lv_obj_get_style_text_line_space(b, 0);
+        const int32_t lines = (130 + ls) / (lh + ls), max_h = lines * lh + (lines - 1) * ls;
+        lv_obj_update_layout(card);
+        if (lv_obj_get_height(b) > max_h) {
+            lv_label_set_long_mode(b, LV_LABEL_LONG_DOT);
+            lv_obj_set_height(b, max_h);
+        }
     }
     if (duration_s > 0) {
         s_ov_timer = lv_timer_create(ov_timeout, duration_s * 1000, NULL);

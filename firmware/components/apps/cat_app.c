@@ -28,7 +28,7 @@ static const char *TAG = "cat";
 #define OLD_CAT_FILE "/data/cat.json" /* virtual pet save (before Meow Coding), deleted at boot */
 #define SCALE 3
 #define MAX_SESS     4
-#define FLOOR_Y      126              /* the cat stands on this line */
+#define FLOOR_Y      130              /* the cat stands on this line; at 126 its ears touched the header */
 #define STALE_US     (75 * 1000000LL) /* the agent repeats the list every 30 s; older than this = gone */
 
 /* ---------------- sessions (written by the web server task, read by the UI) ---------------- */
@@ -301,7 +301,8 @@ static void set_txt_clean(lv_obj_t *l, const char *t)
     const size_t nslots = sizeof(s_clean_last) / sizeof(s_clean_last[0]);
     if (slot && slot < nslots && !strcmp(s_clean_last[slot], t)) return;
     if (slot && slot < nslots) snprintf(s_clean_last[slot], sizeof(s_clean_last[0]), "%s", t);
-    ui_set_text_clean(l, t);
+    if (l == s_state) ui_set_text_fit(l, t, UI_F_TITLE, UI_F_BODY); /* a long cat name drops a font size first */
+    else ui_set_text_clean(l, t);
 }
 
 static void set_color(lv_obj_t *l, ui_color_t c)
@@ -507,10 +508,11 @@ static void update_text(const sess_t *ss, int n, int fi)
         set_color(s_state, UI_C_TEXT);
         act_lines(3);
         set_color(s_act, UI_C_DIM);
-        set_txt_clean(s_act, on ? ui_tr("Rảnh quá nên ngủ. Bật \"Meow Coding\" ở khay MeowBox Agent rồi mở Claude Code.",
-                                        "Bored, so napping. Turn on \"Meow Coding\" in the MeowBox Agent tray, then start Claude Code.")
-                                : ui_tr("Chưa thấy máy tính đâu. Mở MeowBox Agent để mèo code cùng sen.",
-                                        "No computer around. Open MeowBox Agent and the cat codes along."));
+        /* 3 lines of the 154 px column: the longer hint of 0.3.2 lost its second half to "…" */
+        set_txt_clean(
+            s_act, on ? ui_tr("Bật Meow Coding ở khay Agent, rồi mở Claude Code.",
+                              "Turn on Meow Coding in the Agent tray, then start Claude Code.")
+                      : ui_tr("Mở MeowBox Agent trên máy tính để mèo code cùng.", "Open MeowBox Agent on the PC to code along."));
         set_txt_clean(s_name, on ? ui_tr("Chưa ai giao việc", "Nobody to code for") : ui_tr("Máy tính đâu rồi?", "Where's the computer?"));
         set_hidden(s_ctx, true);
         set_hidden(s_tok, true);

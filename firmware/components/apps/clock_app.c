@@ -168,7 +168,7 @@ static void start_ring(int h, int m, int station)
     ui_overlay_set_sticky();
     lv_obj_t *hint = ui_label(lv_layer_top(), UI_F_SMALL, UI_C_DIM,
                               ui_tr("Chạm: báo lại · Giữ VOL: tắt", "Tap: snooze · Hold VOL: stop"));
-    lv_obj_align(hint, LV_ALIGN_BOTTOM_MID, 0, -UI_SAFE_Y - 4);
+    lv_obj_align(hint, LV_ALIGN_BOTTOM_MID, 0, -(UI_H - UI_FOOT_Y) - 12); /* above the page dots, not over them */
     lv_obj_set_user_data(hint, HINT_TAG);
     ui_force_bright(300);
     if (!s_ring_radio) audio_sfx_play(SFX_ALARM);
@@ -375,7 +375,7 @@ static void clock_tick(lv_timer_t *tmr)
         set_text(l_wday, en ? WD_EN[tm.tm_wday] : WD_VI[tm.tm_wday]);
         if (en) snprintf(buf, sizeof(buf), "%s %d", MON_EN[tm.tm_mon], d);
         else snprintf(buf, sizeof(buf), "%d tháng %d", d, m);
-        set_text(l_date, buf);
+        ui_set_text_fit(l_date, buf, UI_F_BODY, UI_F_SMALL); /* 86 px: "29 tháng 11" with lining figures is wider */
         {
             char nbuf[32];
             lunar_format(&ld, en ? LUNAR_FMT_EN : LUNAR_FMT_VI_NUM, nbuf, sizeof(nbuf));
@@ -416,8 +416,8 @@ static void clock_tick(lv_timer_t *tmr)
             snprintf(buf, sizeof(buf), "%d%s  %s  %d/%d", tc, deg, w, s_wx.hi, s_wx.lo);
             set_text(l_wx, buf);
             break;
-        default:
-            snprintf(buf, sizeof(buf), "%d°, %d°/%d°\n%s", tc, s_wx.hi, s_wx.lo, w);
+        default: /* Zen: one 86 px line, so no high/low ("26°, 32°/2…" never got to the sky) */
+            snprintf(buf, sizeof(buf), "%d°  %s", tc, w);
             set_text(l_wx, buf);
             break;
         }
@@ -580,9 +580,12 @@ static void build_block(lv_obj_t *t) /* Brutalism */
     }
     l_time = clock_label(blk, UI_C_ON_ACCENT);
     lv_obj_center(l_time);
-    lv_obj_t *pb = plain_box(t, 236, 32, 46, 46, UI_C_ALERT, 3);
-    l_bat = ui_label(pb, UI_F_SMALL, UI_C_ON_ACCENT, ""); /* on the alert colour */
-    lv_obj_set_pos(l_bat, 3, 2);
+    /* ink block, centred: black text on the alert red was ~3.7:1 and sat on the bottom border */
+    lv_obj_t *pb = plain_box(t, 236, 32, 46, 46, UI_C_LINE, 3);
+    l_bat = ui_label(pb, UI_F_SMALL, UI_C_BG, "");
+    lv_obj_set_width(l_bat, 40);
+    lv_obj_set_style_text_align(l_bat, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_align(l_bat, LV_ALIGN_CENTER, 0, 0);
     lv_obj_t *col = lv_obj_create(t);
     lv_obj_remove_style_all(col);
     lv_obj_set_pos(col, UI_SAFE_X + 6, 132);

@@ -23,6 +23,8 @@ pub struct Config {
     pub auto_update: bool,
     /// The newest agent version a toast was shown for: each new version is announced once, also across restarts.
     pub toasted_version: String,
+    /// The window was closed once and the toast said the agent keeps running in the tray.
+    pub told_tray: bool,
     /// Window and tray language: "auto" (Windows' language), "vi" or "en".
     pub lang: String,
     /// Agent window position and size in points (x, y, width, height), as it was last closed.
@@ -43,6 +45,7 @@ impl Default for Config {
             paused: false,
             auto_update: true,
             toasted_version: String::new(),
+            told_tray: false,
             lang: "auto".into(),
             window: None,
             extra: Map::new(),
@@ -95,6 +98,7 @@ impl Config {
             paused: get_bool(&m, "paused", d.paused),
             auto_update: get_bool(&m, "auto_update", d.auto_update),
             toasted_version: get_str(&m, "toasted_version", &d.toasted_version),
+            told_tray: get_bool(&m, "told_tray", d.told_tray),
             lang: get_lang(&m),
             window: get_window(&m),
             extra: m,
@@ -113,6 +117,7 @@ impl Config {
             ("paused", json!(self.paused)),
             ("auto_update", json!(self.auto_update)),
             ("toasted_version", json!(self.toasted_version)),
+            ("told_tray", json!(self.told_tray)),
             ("lang", json!(self.lang)),
         ] {
             m.insert(k.to_owned(), v);

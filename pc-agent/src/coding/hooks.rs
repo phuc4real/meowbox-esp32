@@ -225,6 +225,14 @@ pub fn install_at(path: &Path, inst: &Install) -> anyhow::Result<()> {
     write_settings(path, cfg)
 }
 
+/// Claude Code has a status line that is not ours (install leaves it, so the 5-hour limit does not reach the speaker).
+pub fn own_status_line() -> bool {
+    let Ok(cfg) = read_settings(&super::claude_settings()) else { return false };
+    let sl = cfg.get("statusLine");
+    let none = sl.is_none_or(|v| v.is_null() || v.as_object().is_some_and(|o| o.is_empty()) || v == &json!(""));
+    !none && !is_our_status(sl)
+}
+
 pub fn install(port: u16) -> anyhow::Result<()> {
     install_at(&super::claude_settings(), &Install::new(port))
 }

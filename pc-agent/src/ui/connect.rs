@@ -11,7 +11,11 @@ use super::widgets::{self, Mark};
 use crate::discovery::{PingError, Speaker};
 use crate::link::CoreHandle;
 use eframe::egui::{self, RichText, Ui};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
+
+/// What the test notification gave, shown under its button (the toast is easy to miss).
+pub type Shown = Arc<Mutex<Option<String>>>;
 
 const WIFI_HELP: &str = "https://github.com/phuc4real/meowbox-esp32#readme";
 
@@ -58,6 +62,10 @@ pub struct Connect {
 
     started: bool,
     focus: Option<Row>,
+    /// The result of "Send a test notification".
+    pub sent: Shown,
+    /// The link was up while this page was open: when it drops, the ✓ of the rows no longer hold.
+    seen_up: bool,
 }
 
 pub enum Act {
@@ -84,6 +92,8 @@ impl Connect {
             port_note: None,
             started: false,
             focus: None,
+            sent: Shown::default(),
+            seen_up: false,
         }
     }
 
@@ -308,6 +318,13 @@ impl Connect {
             self.relay_done(core, r);
         }
         let focus = self.focus.take();
+        let up = core.state().get().connected;
+        self.seen_up |= up;
+        let stale = self.seen_up && !up;
+        let dim = |m: Mark| match m {
+            Mark::Good(x) if stale => Mark::Dim(x),
+            m => m,
+        };
 
         // 1 IP
         let (ip_mark, ip_fail) =
@@ -326,7 +343,7 @@ impl Connect {
             }
             run_ip = enter(ui, &r);
             run_ip |= check_button(ui, look, &self.ip_check);
-            widgets::mark(ui, look, &ip_mark);
+            widgets::mark(ui, look, &dim(ip_mark));
         });
         if run_ip {
             self.check_ip(ui, core);
@@ -370,7 +387,7 @@ impl Connect {
             if have_ip {
                 run_tok |= check_button(ui, look, &self.tok_check);
             }
-            widgets::mark(ui, look, &tok_mark);
+            widgets::mark(ui, look, &dim(tok_mark));
         });
         if run_tok {
             self.check_token(ui, core);
@@ -408,7 +425,7 @@ impl Connect {
             if have_tok {
                 run_relay = check_button(ui, look, &self.relay_check);
             }
-            widgets::mark(ui, look, &relay_mark);
+            widgets::mark(ui, look, &dim(relay_mark));
         });
         if run_relay {
             self.check_relay(ui, core);
@@ -444,6 +461,9 @@ impl Connect {
             });
         }
 
+        if stale {
+            widgets::note(ui, look, t.c_stale);
+        }
         ui.add_space(14.0);
         ui.horizontal(|ui| {
             widgets::right(ui, |ui| {
@@ -456,6 +476,9 @@ impl Connect {
                 }
             });
         });
+        if let Some(r) = self.sent.lock().unwrap_or_else(|e| e.into_inner()).as_deref() {
+            ui.horizontal(|ui| widgets::right(ui, |ui| widgets::note(ui, look, r)));
+        }
         act
     }
 }

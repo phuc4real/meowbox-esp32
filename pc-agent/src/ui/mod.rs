@@ -40,6 +40,7 @@ pub fn status_line(st: &AgentState, cfg: &Config, ever_connected: bool) -> (Stri
     let bad = |text: String| (text, icon::State::Error);
     match st.error {
         LinkError::Busy => return bad(f(t.st_busy, &[&want, &st.busy_with])),
+        LinkError::Token if cfg.token.trim().is_empty() => return bad(t.st_no_token.into()),
         LinkError::Token => return bad(t.st_token.into()),
         LinkError::ProtoAgent => return bad(t.st_proto_agent.into()),
         LinkError::ProtoSpeaker => return bad(t.st_proto_speaker.into()),
@@ -330,10 +331,14 @@ impl TrayApp {
 
     /// "Gửi thông báo thử": a test notification through the speaker's API; the toast says how it went, with the
     /// button's words.
-    fn test_notify(&self) {
+    fn test_notify(&self, shown: connect::Shown) {
         let t = s();
         let (host, token) = (self.state().host, self.cfg().token);
-        let toast = self.toaster();
+        let toast_only = self.toaster();
+        let toast = move |text: String| {
+            *shown.lock().unwrap_or_else(|e| e.into_inner()) = Some(text.clone());
+            toast_only(text);
+        };
         if host.is_empty() || token.is_empty() {
             toast(t.t_no_speaker.into());
             return;
@@ -435,6 +440,7 @@ impl TrayApp {
                 theme::apply(&cc.egui_ctx, &look);
                 tray::set_dialog_ctx(Some(cc.egui_ctx.clone()));
                 let (connect, settings) = (connect::Connect::new(&app.core), settings::Settings::new(&app.core));
+                let lang = app.cfg().lang;
                 let now = Instant::now();
                 Ok(Box::new(Dialog {
                     app,
@@ -447,6 +453,7 @@ impl TrayApp {
                     rect: None,
                     frames: 0,
                     auto_close,
+                    lang,
                 }))
             }),
         );
@@ -523,6 +530,8 @@ struct Dialog<'a> {
     rect: Option<[i32; 4]>,
     frames: u32,
     auto_close: bool,
+    /// The language setting the pages were built in.
+    lang: String,
 }
 
 impl Dialog<'_> {
@@ -619,6 +628,17 @@ impl eframe::App for Dialog<'_> {
         if ctx.input(|i| i.viewport().close_requested()) {
             self.save_rect();
             self.connect.close(&self.app.core);
+            if !self.app.quit && !self.auto_close && !self.app.cfg().told_tray {
+                self.app.core.cfg().update(|c| c.told_tray = true);
+                (self.app.toaster())(s().t_in_tray.into());
+            }
+        }
+        // ---- T17: texts already shown were made in the old language: build both pages again
+        let lang = self.app.cfg().lang;
+        if lang != self.lang {
+            self.lang = lang;
+            self.connect = connect::Connect::new(&self.app.core);
+            self.settings = settings::Settings::new(&self.app.core);
         }
         self.follow_look(&ctx);
         // the mirror shows what the core sends every second
@@ -649,7 +669,7 @@ impl eframe::App for Dialog<'_> {
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| match self.page {
                     Page::Connect => {
                         if let Some(connect::Act::TestNotify) = self.connect.ui(ui, &look, &self.app.core) {
-                            self.app.test_notify();
+                            self.app.test_notify(self.connect.sent.clone());
                         }
                     }
                     Page::Settings => {
@@ -690,6 +710,8 @@ mod tests {
         cfg2.speaker = "MeowBox-1A2B".into();
         assert_eq!(status_line(&st, &cfg2, true), ("MeowBox-1A2B đang nối với DESKTOP-ABC".into(), icon::State::Error));
         st.error = LinkError::Token;
+        assert_eq!(line(&st, &cfg2, true), "Chưa có token: mở cửa sổ để nhập");
+        cfg2.token = "abc".into();
         assert_eq!(line(&st, &cfg2, true), "Loa không nhận token");
         st = AgentState { connected: true, name: "MeowBox-1A2B".into(), host: "192.168.1.50".into(), ..st };
         assert_eq!(status_line(&st, &cfg2, true), ("Đã nối MeowBox-1A2B".into(), icon::State::Connected));

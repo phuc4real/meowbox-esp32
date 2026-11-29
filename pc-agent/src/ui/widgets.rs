@@ -56,7 +56,18 @@ pub fn tab(ui: &mut Ui, look: &Look, selected: bool, text: &str) -> Response {
         .stroke(stroke)
         .corner_radius(CornerRadius::same(look.radius()))
         .selected(selected);
-    ui.add(b)
+    ui.add(b).widget_info_selected(text, selected)
+}
+
+trait SelectedInfo {
+    fn widget_info_selected(self, text: &str, selected: bool) -> Self;
+}
+impl SelectedInfo for Response {
+    /// accesskit: a tab is a selectable item, "selected" when its page is open
+    fn widget_info_selected(self, text: &str, selected: bool) -> Self {
+        self.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, selected, text));
+        self
+    }
 }
 
 /// A list row: the label in a fixed column on the left, `body` after it.
@@ -112,7 +123,7 @@ pub fn mark(ui: &mut Ui, look: &Look, m: &Mark) {
     } else {
         format!("{glyph} {text}")
     };
-    ui.add(egui::Label::new(RichText::new(s).color(color)).truncate());
+    ui.add(egui::Label::new(RichText::new(s).color(color)).wrap()); // a long speaker name or error is not cut off
 }
 
 /// Hint or explanation text (wraps).

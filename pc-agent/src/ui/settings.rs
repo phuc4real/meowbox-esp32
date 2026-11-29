@@ -181,11 +181,9 @@ impl Settings {
             let (m, button) = match &self.ff {
                 None => (Mark::Dim("…".into()), None),
                 Some((_, st)) if st.busy || self.ff_installing => (Mark::Wait(t.s_downloading.into()), None),
-                Some((v, st)) if st.path.is_some() && !st.own => {
-                    (Mark::Text(f(t.s_ff_path, &[&v.as_deref().unwrap_or("?")])), None)
-                }
+                Some((v, st)) if st.path.is_some() && !st.own => (Mark::Text(f(t.s_ff_path, &[&short(v)])), None),
                 Some((v, st)) if st.path.is_some() => {
-                    (Mark::Text(f(t.s_ff_own, &[&v.as_deref().unwrap_or("?")])), Some(t.s_ff_redownload))
+                    (Mark::Text(f(t.s_ff_own, &[&short(v)])), Some(t.s_ff_redownload))
                 }
                 Some((_, st)) if !st.error.is_empty() => {
                     (Mark::Bad(f(t.s_ff_last_error, &[&st.error])), Some(t.s_ff_redownload))
@@ -261,18 +259,23 @@ impl Settings {
             });
         }
         let lang = core.cfg().get().lang;
-        widgets::row(ui, look, t.s_lang, |ui| {
+        widgets::labelled_row(ui, look, t.s_lang, |ui, label| {
             let name = |l: &str| match l {
                 "vi" => "Tiếng Việt",
                 "en" => "English",
                 _ => t.s_lang_auto,
             };
             let mut pick = lang.clone();
-            egui::ComboBox::from_id_salt("lang").selected_text(name(&pick)).width(160.0).show_ui(ui, |ui| {
-                for l in ["auto", "vi", "en"] {
-                    ui.selectable_value(&mut pick, l.to_owned(), name(l));
-                }
-            });
+            egui::ComboBox::from_id_salt("lang")
+                .selected_text(name(&pick))
+                .width(160.0)
+                .show_ui(ui, |ui| {
+                    for l in ["auto", "vi", "en"] {
+                        ui.selectable_value(&mut pick, l.to_owned(), name(l));
+                    }
+                })
+                .response
+                .labelled_by(label); // the combo is named "Language" for screen readers
             if pick != lang {
                 super::strings::set_lang(&pick);
                 core.cfg().update(|c| c.lang = pick);
@@ -344,5 +347,16 @@ impl Settings {
                 Err(e) => Mark::Bad(f(t.s_ytdlp_failed, &[&e])),
             };
         });
+    }
+}
+
+/// ffmpeg's version as a few characters: "7.1.1", or "N-120224" of a nightly "N-120224-g060fc4e2a1-20251020".
+fn short(v: &Option<String>) -> String {
+    let v = v.as_deref().unwrap_or("?");
+    let mut parts = v.split('-');
+    match (parts.next(), parts.next()) {
+        (Some(a), Some(b)) if a == "N" => format!("{a}-{b}"),
+        (Some(a), _) => a.chars().take(16).collect(),
+        _ => v.to_owned(),
     }
 }

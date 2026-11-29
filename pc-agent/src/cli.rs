@@ -1,5 +1,6 @@
 //! Command line (meowbox.exe): run / notify / say / wifi-setup / tools / coding / config. With no command it runs
-//! the headless agent.
+//! the headless agent. Messages are in English (src/ui/strings.rs: the window and tray follow the language setting);
+//! each failure says what to do next.
 
 use crate::config::{Config, SharedConfig};
 use crate::state::SharedState;
@@ -9,10 +10,10 @@ use std::path::PathBuf;
 #[derive(Parser, Debug)]
 #[command(name = "meowbox", about = format!("MeowBox PC agent {}", crate::VERSION), version = crate::VERSION)]
 pub struct Cli {
-    /// file cấu hình (mặc định %APPDATA%\MeowBox\agent.json)
+    /// config file (default %APPDATA%\MeowBox\agent.json)
     #[arg(long, global = true)]
     pub config: Option<PathBuf>,
-    /// IP[:port] của loa (bỏ qua tìm tự động)
+    /// the speaker's IP[:port], instead of the saved one
     #[arg(long, global = true)]
     pub host: Option<String>,
     #[arg(short, long, global = true)]
@@ -23,16 +24,16 @@ pub struct Cli {
 
 #[derive(Subcommand, Debug)]
 pub enum Cmd {
-    /// chạy agent không có giao diện
+    /// run the agent without a window
     Run {
-        /// không mở YouTube relay
+        /// no YouTube relay
         #[arg(long)]
         no_relay: bool,
-        /// không cập nhật yt-dlp
+        /// do not update yt-dlp
         #[arg(long)]
         no_update: bool,
     },
-    /// gửi thông báo
+    /// send a notification
     Notify {
         title: String,
         #[arg(default_value = "")]
@@ -44,40 +45,41 @@ pub enum Cmd {
         #[arg(long, default_value_t = 10)]
         duration: i64,
     },
-    /// đọc câu bằng TTS Windows và gửi lên loa
+    /// speak a sentence with Windows TTS on the speaker
     Say {
         text: String,
-        /// một phần tên/ngôn ngữ giọng, vd 'An' hoặc 'vi-VN'
+        /// part of a voice name or language, e.g. 'An' or 'vi-VN'
         #[arg(long)]
         voice: Option<String>,
-        /// chỉ lưu WAV ra file, không gửi
+        /// only save the WAV to this file
         #[arg(long)]
         save: Option<PathBuf>,
     },
-    /// bật/tắt Wi-Fi cài đặt MeowBox-XXXX trên loa (tự tắt sau 10 phút không ai vào)
+    /// open/close the speaker's setup hotspot MeowBox-XXXX (closes by itself after 10 min unused)
     #[command(name = "wifi-setup")]
     WifiSetup {
         #[arg(value_enum, default_value = "on")]
         action: OnOff,
     },
-    /// yt-dlp dùng cho YouTube relay: xem phiên bản / tải bản mới nhất
+    /// yt-dlp and ffmpeg for the YouTube relay: show versions / get the latest yt-dlp
     Tools {
         #[arg(value_enum, default_value = "status")]
         action: ToolsAction,
     },
-    /// Meow Coding: bật/gỡ hook Claude Code để mèo trên loa hiện phiên đang code
+    /// Meow Coding: add/remove the Claude Code hooks that show your sessions on the speaker's cat screen
     Coding {
         #[arg(value_enum, default_value = "status")]
         action: CodingAction,
     },
-    /// xem/sửa cấu hình
+    /// show or change the settings
     Config {
-        /// IP[:port] loa (IP hiện trên tile Hệ thống của loa)
+        /// the speaker's IP[:port] (shown on its System screen)
         #[arg(long = "set-host", value_name = "HOST")]
         set_host: Option<String>,
-        /// chỉ nối nếu loa ở IP đó có tên này, vd MeowBox-1A2B ('' = loa nào cũng được)
+        /// connect only to the speaker with this name, e.g. MeowBox-1A2B ('' = any)
         #[arg(long)]
         speaker: Option<String>,
+        /// the notify token (speaker's web page > Notifications)
         #[arg(long)]
         token: Option<String>,
         #[arg(long)]
@@ -129,23 +131,58 @@ fn fail(msg: impl std::fmt::Display, code: i32) -> ! {
 }
 
 async fn speaker_host(cfg: &Config) -> String {
+    if cfg.token.is_empty() {
+        fail(
+            "No token yet. Copy it from the speaker's web page (Notifications) and run: meowbox config --token <token>",
+            2,
+        )
+    }
     match crate::discovery::find_speaker(cfg, |_| {}).await {
         Some(sp) => sp.host,
-        None => fail("Không nối được loa. Dùng --host IP hoặc: meowbox config --set-host IP", 1),
+        None if cfg.known_host().is_empty() => {
+            fail("No speaker set. Run: meowbox config --set-host <IP> (the IP is on the speaker's System screen)", 1)
+        }
+        None => fail(
+            format!(
+                "No MeowBox answers at {}. Is it on and on this network? If its IP changed: meowbox config --set-host <IP>",
+                cfg.known_host()
+            ),
+            1,
+        ),
     }
 }
 
-async fn post(cfg: &Config, path: &str, body: Vec<u8>, ctype: &str) {
+/// The speaker's answer in words; exits 1 on an error.
+fn report(code: u16, text: &str, ok: &str) {
+    match code {
+        200 => println!("{ok}"),
+        401 => fail(
+            "The speaker refused the token. Copy the current one from its web page (Notifications) and run: meowbox config --token <token>",
+            1,
+        ),
+        429 => fail("The speaker's queue is full (10 notifications). Try again in a moment.", 1),
+        413 => fail("Too big for the speaker (at most 1 MB).", 1),
+        _ => {
+            let err = serde_json::from_str::<serde_json::Value>(text)
+                .ok()
+                .and_then(|j| j.get("err").and_then(|e| e.as_str()).map(str::to_owned))
+                .unwrap_or_else(|| text.to_owned());
+            fail(format!("The speaker answered {code}: {err}"), 1)
+        }
+    }
+}
+
+async fn post(cfg: &Config, path: &str, body: Vec<u8>, ctype: &str, ok: &str) {
     let host = speaker_host(cfg).await;
     match crate::speaker_api::speaker_request(&host, path, &cfg.token, Some((body, ctype))).await {
-        Ok((code, text)) => {
-            println!("{code} {text}");
-            if code >= 400 {
-                std::process::exit(1);
-            }
-        }
-        Err(e) => fail(format!("Lỗi kết nối: {e}"), 1),
+        Ok((code, text)) => report(code, &text, ok),
+        Err(e) => fail(format!("Lost the speaker at {host}: {e}"), 1),
     }
+}
+
+/// "abcd…" for printing a token
+fn masked(t: &str) -> String {
+    if t.is_empty() { String::new() } else { format!("{}…", t.chars().take(4).collect::<String>()) }
 }
 
 fn rt() -> tokio::runtime::Runtime {
@@ -176,7 +213,11 @@ pub fn main() {
             if let Err(e) = cfg.save(&path) {
                 fail(format!("{}: {e}", path.display()), 1);
             }
-            let text = serde_json::to_string_pretty(&serde_json::Value::Object(cfg.to_map())).unwrap_or_default();
+            let mut map = cfg.to_map();
+            if let Some(serde_json::Value::String(t)) = map.get("token") {
+                map.insert("token".into(), serde_json::Value::String(masked(t)));
+            }
+            let text = serde_json::to_string_pretty(&serde_json::Value::Object(map)).unwrap_or_default();
             println!("{}\n{text}", path.display());
             return;
         }
@@ -190,11 +231,20 @@ pub fn main() {
             if let Err(e) = r {
                 fail(format!("{}: {e}", crate::coding::claude_settings().display()), 1);
             }
-            let on = if crate::coding::hooks::hooks_installed() { "đã bật" } else { "chưa bật" };
+            let on = crate::coding::hooks::hooks_installed();
             println!(
-                "{}: hook MeowBox {on} (http://127.0.0.1:{port}/hook)",
+                "Meow Coding hooks {} in {}",
+                if on { "on" } else { "off" },
                 crate::coding::claude_settings().display()
             );
+            if on && matches!(action, CodingAction::Install) {
+                println!("Start a new Claude Code session: running ones keep their old settings.");
+                if crate::coding::hooks::own_status_line() {
+                    println!(
+                        "Your own Claude Code status line stays, so the 5-hour limit is not shown on the speaker."
+                    );
+                }
+            }
             return;
         }
         Cmd::Tools { action } => {
@@ -206,9 +256,9 @@ pub fn main() {
                         Err(e) => fail(format!("yt-dlp: {e}"), 1),
                     },
                     ToolsAction::Status => {
-                        let v = crate::tools::ytdlp::version().unwrap_or_else(|| "chưa cài".into());
+                        let v = crate::tools::ytdlp::version().unwrap_or_else(|| "not installed".into());
                         let latest = crate::tools::ytdlp::latest().await.unwrap_or_else(|| "?".into());
-                        println!("yt-dlp: {v} ({}), mới nhất trên GitHub: {latest}", dir.display());
+                        println!("yt-dlp: {v} ({}), latest on GitHub: {latest}", dir.display());
                         let ff = crate::tools::ffmpeg::status();
                         match ff.path {
                             Some(p) => println!(
@@ -216,7 +266,9 @@ pub fn main() {
                                 crate::tools::ffmpeg::version().unwrap_or_default(),
                                 p.display()
                             ),
-                            None => println!("ffmpeg: chưa có (tự tải khi phát YouTube live lần đầu)"),
+                            None => {
+                                println!("ffmpeg: none yet (downloaded the first time a YouTube live stream plays)")
+                            }
                         }
                     }
                 }
@@ -243,18 +295,31 @@ pub fn main() {
         Cmd::Notify { title, text, sound, priority, duration } => {
             let body = serde_json::json!({"title": title, "text": text, "sound": enum_name(sound),
                 "priority": enum_name(priority), "duration": duration});
-            rt().block_on(post(&cfg, "/api/notify", body.to_string().into_bytes(), "application/json"));
+            rt().block_on(post(&cfg, "/api/notify", body.to_string().into_bytes(), "application/json", "Sent."));
         }
         Cmd::WifiSetup { action } => rt().block_on(async {
             if action == OnOff::Status {
                 let host = speaker_host(&cfg).await;
                 match crate::speaker_api::speaker_request(&host, "/api/wifi/portal", &cfg.token, None).await {
-                    Ok((code, text)) => println!("{code} {text}"),
-                    Err(e) => fail(format!("Lỗi kết nối: {e}"), 1),
+                    Ok((200, text)) => {
+                        let on = serde_json::from_str::<serde_json::Value>(&text)
+                            .ok()
+                            .and_then(|j| j.get("on").and_then(|v| v.as_bool()))
+                            .unwrap_or(false);
+                        println!("Setup hotspot {}", if on { "open" } else { "closed" });
+                    }
+                    Ok((code, text)) => report(code, &text, ""),
+                    Err(e) => fail(format!("Lost the speaker at {host}: {e}"), 1),
                 }
             } else {
-                let body = serde_json::json!({"on": action == OnOff::On}).to_string().into_bytes();
-                post(&cfg, "/api/wifi/portal", body, "application/json").await;
+                let on = action == OnOff::On;
+                let body = serde_json::json!({"on": on}).to_string().into_bytes();
+                let ok = if on {
+                    "Setup hotspot open: its password is on the speaker's screen."
+                } else {
+                    "Setup hotspot closed."
+                };
+                post(&cfg, "/api/wifi/portal", body, "application/json", ok).await;
             }
         }),
         Cmd::Say { text, voice, save } => rt().block_on(async {
@@ -271,7 +336,7 @@ pub fn main() {
             } else {
                 let title: String = text.chars().take(60).collect();
                 let q: String = url_encode(&title);
-                post(&cfg, &format!("/api/notify/audio?title={q}"), wav, "audio/wav").await;
+                post(&cfg, &format!("/api/notify/audio?title={q}"), wav, "audio/wav", "Sent.").await;
             }
         }),
         _ => unreachable!(),

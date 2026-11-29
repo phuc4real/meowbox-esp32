@@ -1,8 +1,9 @@
 //! Reach the MeowBox speaker at the IP the user typed (docs/firmware_v0.2.0.md, 2.2).
 //!
-//! No discovery on the LAN (no mDNS, no UDP broadcast): those get flagged or filtered on managed networks and PCs.
-//! The user types the IP shown on the speaker's System screen; `find_speaker` checks the typed IP and the last
-//! working one with GET /api/ping.
+//! No discovery of our own on the LAN (no mDNS queries, no UDP broadcast): those get flagged or filtered on managed
+//! networks and PCs. The user types the IP shown on the speaker's System screen; `find_speaker` checks the typed IP
+//! and the last working one with GET /api/ping, and when neither answers (the router gave the speaker a new IP) asks
+//! Windows for the speaker's name, meowbox-xxxx.local, as any program would.
 
 use crate::config::Config;
 use serde_json::Value;
@@ -136,7 +137,7 @@ async fn find_speaker_with(cfg: &Config, report: impl Fn(&str), timeout: Duratio
     let typed_fut = check(typed, "manual");
     let last_fut = check(last, "last");
     tokio::pin!(typed_fut, last_fut);
-    tokio::select! {
+    let found = tokio::select! {
         sp = &mut typed_fut => match sp {
             Some(sp) => Some(sp),
             None => last_fut.await,
@@ -145,7 +146,21 @@ async fn find_speaker_with(cfg: &Config, report: impl Fn(&str), timeout: Duratio
             Some(sp) => tokio::time::timeout(TYPED_GRACE, typed_fut).await.ok().flatten().or(Some(sp)),
             None => typed_fut.await,
         },
+    };
+    if found.is_some() || want.is_empty() {
+        return found;
     }
+    // a new IP from the router: the speaker's name still resolves (Windows' own mDNS resolver)
+    let name = format!("{}.local", want.to_lowercase());
+    report(&format!("name {name}"));
+    let ip = tokio::time::timeout(Duration::from_secs(3), tokio::net::lookup_host((name.as_str(), 80)))
+        .await
+        .ok()?
+        .ok()?
+        .find(|a| a.is_ipv4())?
+        .ip()
+        .to_string();
+    check(&ip, "name").await
 }
 
 /// IPv4 networks of this PC's interfaces (no loopback / link-local), as (address, prefix length).

@@ -35,6 +35,9 @@ pub fn why(st: &AgentState, cfg: &Config, ever_connected: bool) -> Option<(Strin
     let ip = [st.ip(), cfg.known_host()].into_iter().find(|x| !x.is_empty()).unwrap_or("").to_owned();
     Some(match st.error {
         LinkError::Busy => (f(t.why_busy, &[&want, &st.busy_with]), Some((t.do_take_over, Act::TakeOver))),
+        LinkError::Token if cfg.token.trim().is_empty() => {
+            (t.why_no_token.into(), Some((t.do_enter_token, Act::EnterToken)))
+        }
         LinkError::Token => (t.why_token.into(), Some((t.do_enter_token, Act::EnterToken))),
         LinkError::Port => (f(t.why_port, &[&cfg.relay_port]), Some((t.do_change_port, Act::ChangePort))),
         LinkError::ProtoAgent => (t.why_proto_agent.into(), Some((t.do_see_update, Act::SeeUpdate))),

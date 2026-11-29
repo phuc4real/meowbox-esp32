@@ -101,6 +101,9 @@ Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM MeowBoxAgent.exe /T"; Flags:
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""MeowBox Agent"""; Flags: runhidden; RunOnceId: "fw"
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""MeowBox Agent relay (Public)"""; Flags: runhidden; RunOnceId: "fwpublic"
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""MeowBox Agent relay (Private)"""; Flags: runhidden; RunOnceId: "fwprivate"
+; the Claude Code hooks and status line (Meow Coding) would keep calling a port nothing answers; the uninstaller runs
+; elevated, normally as the same Windows user, whose ~/.claude/settings.json this is
+Filename: "{app}\meowbox.exe"; Parameters: "coding uninstall"; Flags: runhidden waituntilterminated skipifdoesntexist; RunOnceId: "hooks"
 
 [Code]
 var

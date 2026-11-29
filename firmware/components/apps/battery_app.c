@@ -8,6 +8,7 @@
  *  - USB power is also inferred from the voltage trend: the charge pin stays low through whole charges
  *  - under CUTOFF_MV on battery it warns, then turns the speaker off (deep sleep, timer wake-up) so the cell is not
  *    drained to the protection IC's ~2.8 V; it boots again once charging lifts the voltage past RESUME_MV
+ *  - a gentle notification at LOW_PCT once per discharge, so the cut-off doesn't come as a surprise
  */
 #include "apps.h"
 
@@ -45,6 +46,8 @@ static const char *TAG = "battery";
 #define CUTOFF_SAMPLES 4    /* 2 min under CUTOFF_MV: warn at the 2nd sample, sleep at the 4th */
 #define RESUME_MV      3500 /* above the cell's rest recovery after the cut-off: only charging gets there */
 #define WAKE_S         300  /* recheck the voltage every 5 min while off */
+#define LOW_PCT        15   /* early warning */
+#define FLAT_SHOW_MS   5000 /* "battery flat" screen after switching on with a flat battery */
 
 /* USB power from the voltage trend: a least-squares slope of the smoothed voltage over the samples since the last
  * change. Raw readings are too noisy (-100..+39 mV between minutes, slopes up to +10 mV/min while discharging); on
@@ -89,6 +92,8 @@ static int s_vt[VT_N], s_vtn;
 static bool s_vchg;
 static int s_vpeak;
 static int s_low_n;
+static bool s_warned; /* LOW_PCT notification sent in this discharge */
+static int s_warn_n;
 static int s_load = -1, s_quiet; /* samples since the last load change settled (<= 0: settling) */
 
 static float raw_to_pct(int raw)
@@ -299,7 +304,77 @@ static void low_battery(int mv, bool sure_usb)
     board_power_down(WAKE_S);
 }
 
-void battery_boot_check(void) { board_boot_battery_check(CUTOFF_MV, RESUME_MV, WAKE_S); }
+/* once per discharge, after two samples at or under LOW_PCT (the first smoothed percent can be off) */
+static void early_warning(bool chg)
+{
+    int pct = battery_pct();
+    if (chg || pct > LOW_PCT + 5) {
+        s_warned = false;
+        s_warn_n = 0;
+        return;
+    }
+    if (s_warned || pct > LOW_PCT || ++s_warn_n < 2) return;
+    s_warned = true;
+    char title[48];
+    snprintf(title, sizeof(title), ui_tr("Pin còn %d%%", "Battery at %d%%"), pct);
+    notify_post(title, ui_tr("Cắm sạc sớm để loa không tự tắt.", "Plug it in soon, or the speaker will turn itself off."),
+                "chime", "normal", 0, "system");
+}
+
+bool battery_boot_check(void) { return board_boot_battery_check(CUTOFF_MV, RESUME_MV, WAKE_S); }
+
+/* Switched on with a flat battery: say so for a few seconds instead of staying dark, then sleep. Needs board_init()
+ * and settings_init(), nothing else: no theme, no tiles. */
+void battery_flat_screen(void)
+{
+    char lang[8];
+    settings_get_str("display", "lang", lang, sizeof(lang), "vi");
+    bool en = strcmp(lang, "en") == 0;
+    if (board_lvgl_lock(1000)) {
+        lv_obj_t *scr = lv_obj_create(NULL);
+        lv_obj_set_style_bg_color(scr, lv_color_black(), 0);
+        lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
+        lv_obj_t *body = lv_obj_create(scr); /* battery outline */
+        lv_obj_remove_style_all(body);
+        lv_obj_set_size(body, 96, 48);
+        lv_obj_align(body, LV_ALIGN_CENTER, -4, -40);
+        lv_obj_set_style_border_width(body, 4, 0);
+        lv_obj_set_style_border_color(body, lv_color_white(), 0);
+        lv_obj_set_style_radius(body, 8, 0);
+        lv_obj_t *nub = lv_obj_create(scr);
+        lv_obj_remove_style_all(nub);
+        lv_obj_set_size(nub, 8, 20);
+        lv_obj_align_to(nub, body, LV_ALIGN_OUT_RIGHT_MID, 0, 0);
+        lv_obj_set_style_bg_color(nub, lv_color_white(), 0);
+        lv_obj_set_style_bg_opa(nub, LV_OPA_COVER, 0);
+        lv_obj_set_style_radius(nub, 3, 0);
+        lv_obj_t *fill = lv_obj_create(body); /* a sliver of red: empty */
+        lv_obj_remove_style_all(fill);
+        lv_obj_set_size(fill, 12, 28);
+        lv_obj_align(fill, LV_ALIGN_LEFT_MID, 6, 0);
+        lv_obj_set_style_bg_color(fill, lv_color_hex(0xE5484D), 0);
+        lv_obj_set_style_bg_opa(fill, LV_OPA_COVER, 0);
+        lv_obj_set_style_radius(fill, 3, 0);
+        lv_obj_t *t = lv_label_create(scr);
+        lv_obj_set_style_text_font(t, &mb_font_20_bold, 0);
+        lv_obj_set_style_text_color(t, lv_color_white(), 0);
+        lv_label_set_text(t, en ? "Battery flat" : "Pin cạn");
+        lv_obj_align(t, LV_ALIGN_CENTER, 0, 18);
+        lv_obj_t *s = lv_label_create(scr);
+        lv_obj_set_style_text_font(s, &mb_font_14, 0);
+        lv_obj_set_style_text_color(s, lv_color_hex(0xB0B0B0), 0);
+        lv_obj_set_style_text_align(s, LV_TEXT_ALIGN_CENTER, 0);
+        lv_label_set_text(s, en ? "Plug it in: it turns on by itself\nonce it has charged a little."
+                                : "Hãy cắm sạc: loa sẽ tự bật lại\nkhi pin đã sạc được một ít.");
+        lv_obj_align(s, LV_ALIGN_CENTER, 0, 54);
+        lv_screen_load(scr);
+        board_lvgl_unlock();
+    }
+    vTaskDelay(pdMS_TO_TICKS(150)); /* let it draw before the backlight comes on */
+    board_set_brightness(60);
+    vTaskDelay(pdMS_TO_TICKS(FLAT_SHOW_MS));
+    board_power_down(WAKE_S);
+}
 
 /* For safety decisions (firmware update): not the trend alone, which a load change can fool for a few minutes */
 bool battery_on_usb_sure(void) { return board_charge_pin() || board_usb_host() || (s_vchg && s_mv >= VT_USB_MV); }
@@ -328,6 +403,7 @@ static void battery_task(void *arg)
         }
         bool chg = pin || host || s_vchg;
         s_chg = chg;
+        early_warning(chg);
 
         if (tv && !resumed) {
             resumed = true;

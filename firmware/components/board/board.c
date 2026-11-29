@@ -331,7 +331,7 @@ void board_power_down(int wake_s)
  * a power-on */
 static RTC_DATA_ATTR int s_rest_mv;
 
-void board_boot_battery_check(int cutoff_mv, int resume_mv, int wake_s)
+bool board_boot_battery_check(int cutoff_mv, int resume_mv, int wake_s)
 {
     /* released here on every boot: after a low-battery sleep both pins are still held low */
     gpio_hold_dis(OSTB_LCD_BACKLIGHT);
@@ -352,11 +352,16 @@ void board_boot_battery_check(int cutoff_mv, int resume_mv, int wake_s)
     if (host || board_charge_pin() || mv <= 0 || ok) {
         if (slept) ESP_LOGI(TAG, "battery %d mV%s: waking up from the low-battery sleep", mv, host ? ", PC on USB" : "");
         s_rest_mv = 0;
-        return;
+        return false;
     }
-    if (slept && (s_rest_mv == 0 || mv < s_rest_mv)) s_rest_mv = mv;
+    if (!slept) { /* switched on by hand: the caller says why on screen first, then calls board_power_down() */
+        ESP_LOGW(TAG, "battery %d mV < %d mV at power-on", mv, cutoff_mv);
+        return true;
+    }
+    if (s_rest_mv == 0 || mv < s_rest_mv) s_rest_mv = mv;
     ESP_LOGW(TAG, "battery %d mV (lowest at rest %d): back to sleep", mv, s_rest_mv);
     board_power_down(wake_s);
+    return true; /* not reached */
 }
 
 /* ---------------- Public ---------------- */

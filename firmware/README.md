@@ -104,9 +104,10 @@ curl -H "Authorization: Bearer TOKEN" -H "Content-Type: application/json" \
 
 Battery runtime: unplug and use it normally. MeowBox logs a sample every minute while on battery, shows
 the estimated time left (clock + System tile + web Overview) and keeps the last 10 battery sessions
-(duration, % used, projected full-charge runtime). Raw data: `/api/battery/log.csv`. Under 3.3 V it warns, then
-turns itself off to protect the cell (music, alarms and Wi-Fi stop), and starts again by itself once charging has
-lifted the voltage, usually 10–15 minutes after being plugged in.
+(duration, % used, projected full-charge runtime). Raw data: `/api/battery/log.csv`. At 15 % it reminds you once
+to plug it in; under 3.3 V it warns, then turns itself off to protect the cell (music, alarms and Wi-Fi stop), and
+starts again by itself once charging has lifted the voltage, usually 10–15 minutes after being plugged in. Switched
+on with a flat battery, it shows "Battery flat" for 5 s and turns off again.
 
 Themes: **Swiss** (default), Cyberpunk, Zen, Brutalism, each with its own night variant. Pick one on the
 web page under Theme; the speaker rebuilds its UI in ~0.2 s and the web page follows.

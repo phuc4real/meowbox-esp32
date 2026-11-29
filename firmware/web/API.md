@@ -530,10 +530,10 @@ another `scope` → `400 bad_value`.
               "bri":62,"play_min":180,"end":"empty","full_h":7.3}],
  "pts":[[1763791200,100.0,4180],[1763791260,99.8,4176]]}
 ```
-- `chg`: as `chg` in `/api/status`. Under 3.3 V on battery for 2 min the speaker posts a "Battery low" notification,
-  closes the session (`end` `empty`) and turns itself off (deep sleep; not while a firmware update installs or a PC is
-  on USB); it checks every 5 min and starts again once the voltage is past 3.5 V and rising (charging), usually 10–15
-  min after plugging in.
+- `chg`: as `chg` in `/api/status`. At 15 % on battery the speaker posts a reminder notification once. Under 3.3 V for
+  2 min it posts a "Battery low" notification, closes the session (`end` `empty`) and turns itself off (deep sleep;
+  not while a firmware update installs or a PC is on USB); it checks every 5 min and starts again once the voltage is
+  past 3.5 V and rising (charging), usually 10–15 min after plugging in.
 - `pct` smoothed 0–100, `mv` calibrated battery voltage (assumes a 1:2 divider), `rate` discharge %/h over the last
   60 min, `eta` estimated minutes left (`-1` unknown or charging).
 - `cur`: the running battery session (since unplugging). `sessions`: last 10 finished sessions, newest first;

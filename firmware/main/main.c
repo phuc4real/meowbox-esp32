@@ -142,14 +142,15 @@ static void init_nvs(void)
 
 void app_main(void)
 {
-    battery_boot_check(); /* before anything else: no flash writes or radio on each 5-min wake while the cell is low */
-    diag_init();          /* then: reset reason, the previous boot's error log, then capture this boot's */
+    bool flat = battery_boot_check(); /* first: no flash writes or radio on each 5-min wake while the cell is low */
+    diag_init();                      /* then: reset reason, the previous boot's error log, then capture this boot's */
     ESP_LOGI(TAG, "MeowBox %s starting", esp_app_get_description()->version);
     init_nvs();
     init_pm();
     ESP_ERROR_CHECK(settings_init());
     diag_boot_record();
     ESP_ERROR_CHECK(board_init());
+    if (flat) battery_flat_screen(); /* switched on with a flat battery: says so, then sleeps; doesn't return */
 
     if (audio_hw_init(board_i2c(), SAMPLE_RATE) == ESP_OK) {
         audio_sfx_init();

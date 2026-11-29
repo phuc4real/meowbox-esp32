@@ -39,7 +39,8 @@ void cat_hear_clap(void);           /* thread-safe: the cat jumps (setting cat.c
 void cat_coding_update(cJSON *msg); /* thread-safe: {"t":"coding","s":[...]} from the PC agent */
 
 /* Battery runtime measurement */
-void battery_boot_check(void); /* first thing at boot: back to deep sleep while the battery is too low */
+bool battery_boot_check(void);  /* first thing at boot: true on a power-on with a flat battery */
+void battery_flat_screen(void); /* after board_init: "battery flat" for a few seconds, then deep sleep */
 bool battery_on_usb_sure(void); /* charge pin, a PC on USB, or the trend with a full-charge voltage */
 void battery_app_init(void);
 void battery_status_hook(cJSON *status);

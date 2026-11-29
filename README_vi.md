@@ -191,9 +191,10 @@ trong menu ở khay hệ thống. Các phiên Claude Code mở sau đó sẽ hi�
   thống và trang Tổng quan.
 - Loa nhớ 10 lần dùng pin gần nhất: dùng bao lâu, tốn bao nhiêu %, đầy pin thì dùng được bao lâu.
 - Pin dưới 30% mà không cắm sạc thì loa không cho cập nhật firmware.
+- **Khi pin còn 15%** loa nhắc một lần: "Pin còn 15% – Cắm sạc sớm để loa không tự tắt."
 - **Khi pin gần hết** (về 0%): loa báo "Pin yếu", 1 phút sau tự tắt để pin khỏi hỏng. Lúc tắt thì nhạc, báo thức
   và Wi-Fi đều dừng, báo thức sẽ không kêu. Cắm sạc là loa tự bật lại, thường sau 10–15 phút. Lúc pin cạn mà bật
-  công tắc thì màn hình không sáng: cắm sạc một lúc rồi bật lại.
+  công tắc thì màn hình hiện "Pin cạn" vài giây rồi tắt: cứ cắm sạc, loa sẽ tự bật lại.
 - Vừa cắm hoặc rút cục sạc, có thể mất vài phút (tối đa khoảng 10 phút) loa mới nhận ra: biểu tượng sạc hiện trễ,
   và màn hình có thể tắt hoặc vẫn sáng lâu hơn bình thường một chút. Cắm vào máy tính thì loa nhận ra ngay.
 

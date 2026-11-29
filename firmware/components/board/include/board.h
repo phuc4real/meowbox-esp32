@@ -56,9 +56,10 @@ bool board_charge_pin(void);                 /* the charge-detect pin alone (oft
 bool board_usb_host(void);                   /* a PC is on the USB port (so USB power is there) */
 void board_set_charging_by_voltage(bool on); /* set by the battery app from the voltage trend */
 void board_power_down(int wake_s);           /* backlight + amplifier off, deep sleep, timer wake-up; no return */
-/* call first in app_main: goes straight back to deep sleep while the battery is under cutoff_mv, or after a
- * low-battery sleep until it is past resume_mv and rising; never while a PC is on USB or the charge pin is high */
-void board_boot_battery_check(int cutoff_mv, int resume_mv, int wake_s);
+/* call first in app_main. After a low-battery sleep: back to deep sleep until the battery is past resume_mv and
+ * rising. On a power-on under cutoff_mv: returns true (show why, then board_power_down). Never sleeps while a PC is
+ * on USB or the charge pin is high. */
+bool board_boot_battery_check(int cutoff_mv, int resume_mv, int wake_s);
 int board_battery_raw(void);      /* averaged ADC raw, -1 on error */
 int board_battery_percent(void);  /* 0..100, -1 on error */
 int board_battery_mv(void);       /* calibrated battery voltage in mV (assumes OSTB_BATTERY_DIVIDER), -1 on error */

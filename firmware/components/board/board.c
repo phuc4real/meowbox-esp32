@@ -6,6 +6,7 @@
 #include "esp_log.h"
 #include "esp_check.h"
 #include "esp_sleep.h"
+#include "driver/usb_serial_jtag.h"
 #include "driver/gpio.h"
 #include "driver/ledc.h"
 #include "driver/spi_master.h"
@@ -286,11 +287,13 @@ int board_battery_percent(void)
 }
 
 /* The charge-detect pin alone is not enough: measured 2026-11-29 it stays low (even against the internal pull-up)
- * for whole charges, so the battery app also infers USB power from the voltage and reports it here. */
+ * for whole charges. A PC on the USB port (USB-Serial/JTAG sees its 1 ms frames) means USB power for sure; a plain
+ * charger shows only in the voltage, which the battery app infers and reports here. */
 static volatile bool s_chg_by_voltage;
 
 bool board_charge_pin(void) { return gpio_get_level(OSTB_CHARGE_DETECT) == 1; }
-bool board_is_charging(void) { return board_charge_pin() || s_chg_by_voltage; }
+bool board_usb_host(void) { return usb_serial_jtag_is_connected(); }
+bool board_is_charging(void) { return board_charge_pin() || board_usb_host() || s_chg_by_voltage; }
 void board_set_charging_by_voltage(bool on) { s_chg_by_voltage = on; }
 
 static void init_power(void)
@@ -324,6 +327,10 @@ void board_power_down(int wake_s)
     esp_deep_sleep_start();
 }
 
+/* lowest resting voltage seen on the wake-ups since the low-battery sleep began; kept through deep sleep, 0 after
+ * a power-on */
+static RTC_DATA_ATTR int s_rest_mv;
+
 void board_boot_battery_check(int cutoff_mv, int resume_mv, int wake_s)
 {
     /* released here on every boot: after a low-battery sleep both pins are still held low */
@@ -336,15 +343,19 @@ void board_boot_battery_check(int cutoff_mv, int resume_mv, int wake_s)
         if (v > 0) mv += v, n++;
     }
     mv = n ? mv / n : -1;
+    vTaskDelay(pdMS_TO_TICKS(10)); /* the USB monitor assumes "connected" until a few ticks pass without frames */
+    bool host = board_usb_host();
     bool slept = esp_sleep_get_wakeup_causes() & BIT(ESP_SLEEP_WAKEUP_TIMER);
-    /* after a low-battery sleep only a clearly higher voltage (charging) wakes it, so it doesn't boot, sag under
-     * load and sleep again over and over; a cold boot just needs to be above the cut-off */
-    int need = slept ? resume_mv : cutoff_mv;
-    if (board_charge_pin() || mv <= 0 || mv >= need) {
-        if (slept) ESP_LOGI(TAG, "battery %d mV: waking up from the low-battery sleep", mv);
+    /* After a low-battery sleep the cell recovers at rest, so the voltage alone would boot it, sag under load and
+     * sleep again every few minutes. Boot only when it also rose since the lowest wake-up reading: charging. */
+    bool ok = slept ? mv >= resume_mv && s_rest_mv > 0 && mv >= s_rest_mv + 40 : mv >= cutoff_mv;
+    if (host || board_charge_pin() || mv <= 0 || ok) {
+        if (slept) ESP_LOGI(TAG, "battery %d mV%s: waking up from the low-battery sleep", mv, host ? ", PC on USB" : "");
+        s_rest_mv = 0;
         return;
     }
-    ESP_LOGW(TAG, "battery %d mV < %d mV: back to sleep", mv, need);
+    if (slept && (s_rest_mv == 0 || mv < s_rest_mv)) s_rest_mv = mv;
+    ESP_LOGW(TAG, "battery %d mV (lowest at rest %d): back to sleep", mv, s_rest_mv);
     board_power_down(wake_s);
 }
 

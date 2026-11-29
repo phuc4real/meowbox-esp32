@@ -336,7 +336,7 @@ static esp_err_t h_install(httpd_req_t *req)
         return web_send_err(req, 409, "busy");
     if (!newer() || strcmp(v, s_m.ver) != 0) return web_send_err(req, 409, "stale");
     if (s_m.too_old) return web_send_err(req, 409, "usb_only");
-    if (battery_pct() < MIN_BATTERY && !board_is_charging()) return web_send_err(req, 409, "low_battery");
+    if (battery_pct() < MIN_BATTERY && !battery_on_usb_sure()) return web_send_err(req, 409, "low_battery");
     s_err[0] = 0;
     s_pct = 0;
     s_state = U_DOWNLOAD;
@@ -372,6 +372,8 @@ static void auto_tick(void *arg)
         start_check();
     }
 }
+
+bool update_busy(void) { return s_state == U_DOWNLOAD || s_state == U_VERIFY || s_state == U_REBOOT; }
 
 void update_app_init(void)
 {

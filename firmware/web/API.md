@@ -113,8 +113,8 @@ All other sessions are invalidated.
 ```
 - `mode`: `sta` (connected), `ap` (SoftAP portal `MeowBox-XXXX`, WPA2), `conn` (connecting).
 - `bat`: 0–100 or `-1` if unknown. `chg`: charging; `usb`: USB power present. Both are the same reading: the
-  charge-detect pin, or USB power inferred from the battery voltage trend (the pin often stays low while charging), so
-  plugging in or out can take a few minutes to show.
+  charge-detect pin, a PC on the USB port, or USB power inferred from the battery voltage trend (the pin often stays
+  low while charging), so plugging a charger in or out can take a few minutes (up to ~10) to show.
 - `heap`/`heap_min`: free internal heap now/minimum since boot (bytes). `psram`/`psram_tot`: free/total PSRAM.
 - `sleep`: seconds left on the sleep timer, 0 = off. `pc`: PC agent connected.
 - `play.st`: `stop` | `buf` (connecting/buffering) | `play` | `err`. `id` is the station id, or 0 for an ad-hoc URL.
@@ -501,7 +501,7 @@ By default it only checks when asked (`POST /api/update/check`). `PUT /api/confi
 
 `POST /api/update` body `{"ver":"0.2.1"}` → starts installing, same body as `GET` with `state` `download`. Errors
 (`409`): `stale` (`ver` is not the newer release from the last check), `usb_only`, `low_battery` (under 30% and not
-charging), `busy`. The speaker stops playback, keeps Wi-Fi out of power save, downloads into the free OTA slot, checks
+surely on USB: charge pin, a PC on USB, or a full-charge voltage), `busy`. The speaker stops playback, keeps Wi-Fi out of power save, downloads into the free OTA slot, checks
 size and SHA-256 of what was written against the manifest, sets the boot slot and restarts (`state` `reboot`).
 Any failure before that leaves the running version untouched.
 
@@ -531,8 +531,9 @@ another `scope` → `400 bad_value`.
  "pts":[[1763791200,100.0,4180],[1763791260,99.8,4176]]}
 ```
 - `chg`: as `chg` in `/api/status`. Under 3.3 V on battery for 2 min the speaker posts a "Battery low" notification,
-  closes the session (`end` `empty`) and turns itself off (deep sleep); it checks every 5 min and starts again once
-  charging lifts the voltage past 3.5 V.
+  closes the session (`end` `empty`) and turns itself off (deep sleep; not while a firmware update installs or a PC is
+  on USB); it checks every 5 min and starts again once the voltage is past 3.5 V and rising (charging), usually 10–15
+  min after plugging in.
 - `pct` smoothed 0–100, `mv` calibrated battery voltage (assumes a 1:2 divider), `rate` discharge %/h over the last
   60 min, `eta` estimated minutes left (`-1` unknown or charging).
 - `cur`: the running battery session (since unplugging). `sessions`: last 10 finished sessions, newest first;

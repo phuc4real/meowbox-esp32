@@ -40,6 +40,7 @@ void cat_coding_update(cJSON *msg); /* thread-safe: {"t":"coding","s":[...]} fro
 
 /* Battery runtime measurement */
 void battery_boot_check(void); /* first thing at boot: back to deep sleep while the battery is too low */
+bool battery_on_usb_sure(void); /* charge pin, a PC on USB, or the trend with a full-charge voltage */
 void battery_app_init(void);
 void battery_status_hook(cJSON *status);
 int battery_pct(void);          /* smoothed 0..100 */
@@ -48,6 +49,7 @@ int battery_eta_min(void);      /* estimated minutes left, -1 unknown/charging *
 
 /* Firmware updates from GitHub Releases (update_app.c) */
 void update_app_init(void);
+bool update_busy(void);                   /* downloading, verifying or about to reboot into a new firmware */
 void update_status_hook(cJSON *status);   /* adds "upd":"x.y.z" when a newer release was found */
 const char *update_available(void);       /* newer version found by the last check, or NULL */
 

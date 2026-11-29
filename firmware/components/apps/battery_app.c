@@ -56,6 +56,10 @@ static const char *TAG = "battery";
 #define VT_FALL   -4.0f /* mV/min: unplugged */
 #define VT_USB_MV 4205  /* above a loaded full cell (4170-4190 mV): on USB */
 #define VT_SAG_MV 200   /* this far under the peak while "charging": unplugged after the charge had finished */
+/* A load change (brightness, screen sleep, radio) steps the voltage too, and the smoothing turns the step into a
+ * ramp. A rise is only taken as charging from samples 5 min or more after the last load change; a fall always
+ * counts, because unplugging usually comes with a touch (a load change) and a late "unplugged" keeps the screen on. */
+#define VT_SETTLE 10
 
 typedef struct {
     time_t ts;
@@ -85,6 +89,7 @@ static int s_vt[VT_N], s_vtn;
 static bool s_vchg;
 static int s_vpeak;
 static int s_low_n;
+static int s_load = -1, s_quiet; /* samples since the last load change settled (<= 0: settling) */
 
 static float raw_to_pct(int raw)
 {
@@ -221,16 +226,19 @@ static void estimate(void)
     s_eta_min = s_rate > 0.3 ? (int)(s_pct_f / s_rate * 60) : -1;
 }
 
-/* slope of the trend samples in mV/min (30 s apart) */
-static float vt_slope(void)
+/* slope of the last n trend samples in mV/min (30 s apart); 0 with fewer than VT_MIN */
+static float vt_slope(int n)
 {
+    if (n > s_vtn) n = s_vtn;
+    if (n < VT_MIN) return 0;
+    const int *v = s_vt + s_vtn - n;
     double sx = 0, sy = 0, sxx = 0, sxy = 0;
-    for (int k = 0; k < s_vtn; k++) {
-        double x = k * 0.5, y = s_vt[k];
+    for (int k = 0; k < n; k++) {
+        double x = k * 0.5, y = v[k];
         sx += x; sy += y; sxx += x * x; sxy += x * y;
     }
-    double den = s_vtn * sxx - sx * sx;
-    return den > 1e-9 ? (float)((s_vtn * sxy - sx * sy) / den) : 0;
+    double den = n * sxx - sx * sx;
+    return den > 1e-9 ? (float)((n * sxy - sx * sy) / den) : 0;
 }
 
 static void vt_set(bool chg, int mv, float slope)
@@ -244,33 +252,47 @@ static void vt_set(bool chg, int mv, float slope)
 
 static void voltage_trend(int mv)
 {
+    int load = board_get_brightness() * 2 + (player_state() == PLAYER_PLAY || player_state() == PLAYER_BUF);
+    if (load != s_load) {
+        s_load = load;
+        s_quiet = -VT_SETTLE;
+    }
+    if (s_quiet < VT_N) s_quiet++;
     if (s_vtn == VT_N) memmove(s_vt, s_vt + 1, sizeof(int) * --s_vtn);
     s_vt[s_vtn++] = mv;
     if (s_vchg && mv > s_vpeak) s_vpeak = mv;
-    float slope = s_vtn >= VT_MIN ? vt_slope() : 0;
-    if (!s_vchg && (mv >= VT_USB_MV || slope >= VT_RISE)) vt_set(true, mv, slope);
-    else if (s_vchg && (slope <= VT_FALL || s_vpeak - mv >= VT_SAG_MV)) vt_set(false, mv, slope);
+    if (!s_vchg) {
+        float slope = vt_slope(s_quiet);
+        if (mv >= VT_USB_MV || slope >= VT_RISE) vt_set(true, mv, slope);
+    } else {
+        float slope = vt_slope(VT_N);
+        if (slope <= VT_FALL || s_vpeak - mv >= VT_SAG_MV) vt_set(false, mv, slope);
+    }
 }
 
-/* Under CUTOFF_MV on battery: warn, then sleep. Only the charge pin vetoes it: a charge lifts the voltage past
- * CUTOFF_MV within a minute, so a mistaken "on USB" from the trend can't keep the speaker draining the cell. */
-static void low_battery(int mv, bool pin_chg)
+/* Under CUTOFF_MV on battery: warn, then sleep. The trend's "on USB" doesn't veto it (a charge lifts the voltage
+ * past CUTOFF_MV within a minute, so a mistaken one can't keep the speaker draining the cell); the charge pin and a
+ * PC on USB do. A firmware update is let finish: it needs >= 30 % to start. */
+static void low_battery(int mv, bool sure_usb)
 {
-    if (pin_chg || mv <= 0 || mv >= CUTOFF_MV) {
+    if (sure_usb || mv >= CUTOFF_MV) {
         s_low_n = 0;
         return;
     }
-    s_low_n++;
+    if (s_low_n < CUTOFF_SAMPLES - 1 || !update_busy()) s_low_n++;
     ESP_LOGW(TAG, "battery low: %d mV (%d/%d)", mv, s_low_n, CUTOFF_SAMPLES);
     if (s_low_n == 2)
         notify_post(ui_tr("Pin yếu", "Battery low"),
-                    ui_tr("Loa sẽ tắt sau 1 phút để bảo vệ pin. Cắm sạc để dùng tiếp.",
-                          "The speaker turns off in a minute to protect the battery. Plug it in to keep using it."),
+                    ui_tr("Loa sẽ tắt sau 1 phút để bảo vệ pin. Nhạc, báo thức và Wi-Fi sẽ dừng. Cắm sạc để dùng tiếp.",
+                          "The speaker turns off in a minute to protect the battery: music, alarms and Wi-Fi stop. "
+                          "Plug it in to keep using it."),
                     "alert", "high", 60, "system");
     if (s_low_n < CUTOFF_SAMPLES) return;
-    s_last = time(NULL);
-    s_last_pct = s_pct_f;
-    s_last_mv = mv;
+    if (net_time_valid() && s_open) {
+        s_last = time(NULL);
+        s_last_pct = s_pct_f;
+        s_last_mv = mv;
+    }
     close_session("empty");
     xSemaphoreGive(s_lock);
     esp_wifi_stop();
@@ -278,6 +300,9 @@ static void low_battery(int mv, bool pin_chg)
 }
 
 void battery_boot_check(void) { board_boot_battery_check(CUTOFF_MV, RESUME_MV, WAKE_S); }
+
+/* For safety decisions (firmware update): not the trend alone, which a load change can fool for a few minutes */
+bool battery_on_usb_sure(void) { return board_charge_pin() || board_usb_host() || (s_vchg && s_mv >= VT_USB_MV); }
 
 static void battery_task(void *arg)
 {
@@ -295,13 +320,14 @@ static void battery_task(void *arg)
             s_pct_f = s_pct_f < 0 ? p : s_pct_f * 0.8f + p * 0.2f; /* smooth ADC noise */
             s_raw = raw;
         }
+        bool host = board_usb_host();
         if (mv > 0) {
             s_mv = s_mv < 0 ? mv : (s_mv * 4 + mv) / 5;
             voltage_trend(s_mv);
+            low_battery(s_mv, pin || host); /* doesn't return when it turns the speaker off */
         }
-        bool chg = pin || s_vchg;
+        bool chg = pin || host || s_vchg;
         s_chg = chg;
-        low_battery(s_mv, pin); /* doesn't return when it turns the speaker off */
 
         if (tv && !resumed) {
             resumed = true;

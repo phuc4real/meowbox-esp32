@@ -1,16 +1,19 @@
 ---
 name: flash-speaker
-description: Build the MeowBox firmware and put it on the speaker (USB on COM10 or OTA over Wi-Fi), then check it came back up. Use after firmware or web UI changes that should be tried on the device.
+description: Build the MeowBox firmware and put it on the speaker (USB on COM10 or OTA over Wi-Fi), then check the new image is the one running. Use after firmware or web UI changes that should be tried on the device, or when the user says flash, nạp, update the speaker / box, or wants to try a fix on the real hardware.
 ---
 
-Build, flash and verify MeowBox on the speaker. `$ARGUMENTS` may say `ota`, `usb`, `app` or `full`;
-otherwise pick from what changed.
+Build, flash and verify MeowBox on the speaker. `$ARGUMENTS` may say `ota` or `usb`; otherwise use USB when COM10
+is present, OTA when it isn't. Paths are relative to the repo root unless a step says `firmware/`. The driver is
+`.claude/skills/run-meowbox/driver.py` (`D` below); see `/run-meowbox` for `MEOWBOX_HOST` / `MEOWBOX_PASS`.
 
 ## 1. Regenerate what changed
 
-From `firmware/`, run only the generators whose sources changed (see the table in CLAUDE.md):
-themes → `python tools/gen_themes.py`; web UI → `node --check web/src/app.js`, `python web/test_api.py`,
-then `python web/build.py`.
+Run only the generators whose sources changed (table in CLAUDE.md). Use `py -3.14`: the plain `python` on this PC
+is 3.15 with no packages.
+- themes: from `firmware/`, `py -3.14 tools/gen_themes.py`
+- web UI: from `firmware/web/`, `node --check src/app.js` and `py -3.14 test_api.py` (must end `RESULT: ALL PASSED`),
+  then from `firmware/`, `py -3.14 web/build.py` (the web UI is embedded in the app, so the app must be rebuilt)
 
 ## 2. Build
 
@@ -22,45 +25,59 @@ One PowerShell command (IDF isn't on PATH otherwise). Use the `release-v6.1` pro
 ```
 
 If the build says the `build` directory was configured for another project, run `idf.py fullclean` first.
+Stop and fix any build error before flashing. The build prints `meowbox.bin binary size ... (NN%) free`: it must fit
+`ota_0`/`ota_1` (0x540000 = 5.25 MB).
 
-Stop and fix any build error before flashing. Note the app size: it must fit `ota_0`/`ota_1` (5.25 MB).
+Note the image's id, the first 9 hex digits of its ELF SHA256 (the same activation prefix, in `firmware/`):
 
-## 3. Pick the flash path
-
-| Changed | Command (same activation prefix, in `firmware/`) |
-|---|---|
-| C code or web UI | `idf.py -p COM10 -b 921600 app-flash` |
-| partitions, bootloader, or sdkconfig | `idf.py -p COM10 -b 921600 flash` |
-| no USB / user asked for OTA (app only) | login + `POST /api/ota`, below |
-
-None of these touch the `data` partition, so settings, Wi-Fi and password survive. Never write over `backup/`
-and never run `erase-flash` unless the user asks.
-
-If COM10 is busy (a monitor or another tool holds it) say so instead of retrying in a loop.
-
-OTA: the speaker installs only a firmware signed with the release key (`components/net/ota_sig.c`, key in
-`~/.meowbox/ota-signing-key.pem`, see `tools/sign_fw.py`), and refuses an older version than the one running (409
-`older`: flash over USB instead). Sign, then upload:
-
-```bash
-py -3.14 tools/sign_fw.py sign build/meowbox.bin            # -> build/meowbox-signed.bin
-curl -s -c "$TMP/mb.txt" -H "Content-Type: application/json" -d '{"user":"meowbox","pass":"<web password>"}' http://meowbox-xxxx.local/api/login
-curl -s -b "$TMP/mb.txt" -H "Content-Type: application/octet-stream" --data-binary @build/meowbox-signed.bin http://meowbox-xxxx.local/api/ota
+```powershell
+python -m esptool --chip esp32s3 image-info build\meowbox.bin | Select-String "ELF file SHA256"
 ```
 
-`400 unsigned`: the file was not signed, or with another key. The web password is random per speaker (shown on its
-System screen until changed): ask the user for it, don't guess. Keep the cookie file out of the repo.
+## 3. Flash
+
+**USB (default):** in `firmware/`, with the same activation prefix:
+
+```powershell
+idf.py -p COM10 -b 921600 flash
+```
+
+Use `flash`, not `app-flash`, for every change: it also rewrites `otadata` so the speaker boots `ota_0`. After an
+update over the air the speaker runs from `ota_1`, and `app-flash` (which writes only `ota_0`) then changes nothing
+on screen while looking successful. `flash` costs about a second more. None of this touches the `data` partition:
+settings, Wi-Fi and the password survive. Never write over `backup/`, never run `erase-flash` unless the user asks.
+If COM10 is busy (a `serial` or monitor holds it), say so instead of retrying in a loop.
+
+**OTA** (no USB, or the user asked): the speaker installs only a firmware signed with the release key
+(`~/.meowbox/ota-signing-key.pem`), refuses an older version (`409 older`: use USB) and refuses under 30 % battery
+when not surely on USB (`409 low_battery`). From the repo root:
+
+```bash
+py -3.14 firmware/tools/sign_fw.py sign firmware/build/meowbox.bin   # -> firmware/build/meowbox-signed.bin
+py -3.14 $D ota firmware/build/meowbox-signed.bin                    # {"ok": true} after ~50 s for 3.3 MB, then it reboots
+```
+
+The driver refuses an unsigned file before uploading. It reuses its cached session, which matters: the speaker keeps
+4 sessions, so a separate curl login would log the user's browser out.
 
 ## 4. Verify
 
-If the speaker last updated over the air it boots from `ota_1` and `app-flash` (which writes `ota_0`) has no effect:
-check `elf` changed, otherwise use OTA.
+```bash
+py -3.14 $D wait-up && py -3.14 $D status
+```
 
-Wait for the reboot (~10 s), then log in and `GET http://meowbox-xxxx.local/api/status` (xxxx = the 4 hex digits on the System tile, or use the IP shown there) (session cookie). Check:
-`build` matches this build's time, `mode` is `sta`, `heap_min` hasn't dropped meaningfully (internal RAM is tight;
-it dips to ~7.8 KB during boot by design (`docs/perf/results-0.2.0.md`); lower than that is a regression). A failed OTA start rolls back to the previous slot, so an
-unchanged `build` means the new image didn't boot: read the serial log with
-`idf.py -p COM10 monitor` (stop it after capturing the boot, it holds the port).
+- `elf` must equal the 9 hex digits from step 2. That is the check that the new image runs. `build` (compile date)
+  is NOT: it comes from `esp_app_desc`, which is only recompiled on a clean build, so it stays e.g. `Nov 30 2026
+  06:57` across rebuilds and flashes on the same day.
+- `mode` is `sta` (on the home Wi-Fi), and `heap_min` is ~7.7 KB: it dips that low during boot by design
+  (`docs/perf/results-0.2.0.md`); lower is a regression. For RAM after the change, `py -3.14 $D mem` (`int.free`
+  ~53-59 KB idle).
+- `elf` unchanged after USB: you probably ran `app-flash` on a speaker that runs `ota_1`; run `flash`. After OTA: a
+  failed start rolls back to the previous slot. Read the boot log: `py -3.14 $D serial --secs 12 --grep
+  "Loaded app|ELF file|starting|rollback|abort"` (opening COM10 reboots the speaker, which is what you want here;
+  `idf.py monitor` needs an interactive terminal and hangs in an agent shell). `Loaded app from partition at offset
+  0x20000` is `ota_0`, `0x560000` is `ota_1`.
 
-Report what was flashed, how, and the status values you checked. Don't claim it works on the device for
-anything you didn't actually observe (screen content, sound): say what remains for the user to look at.
+Report what was flashed, how, and the values you checked (`elf`, `mode`, `heap_min`). Don't claim it works on the
+device for anything you didn't observe (screen content, sound): say what remains for the user to look at, or check
+it with `/run-meowbox` (`shot`, `ui-alive`).

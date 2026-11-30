@@ -125,8 +125,9 @@ def api():
         print(f"- registered in firmware, not named in API.md: {x}")
     mock = read("firmware/web/mock_server.py")
     mock_routes = set(re.findall(r'\("(GET|POST|PUT|DELETE)", "(/api/[^"]+)"\)', mock))
+    speaker_only = {"/api/ping", "/api/debug"}  # no network scan or heap/tasks to fake; run-meowbox relies on this
     for m, p in sorted(documented):
-        if "/config/" in p or (m, p) in mock_routes or p in mock:
+        if "/config/" in p or (m, p) in mock_routes or p in mock or p in speaker_only:
             continue
         print(f"- documented, not in mock_server.py: `{m} {p}` (CLAUDE.md: keep the mock in step)")
     print("\n(no other differences)")

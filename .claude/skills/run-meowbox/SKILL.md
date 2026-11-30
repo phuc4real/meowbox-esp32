@@ -1,6 +1,6 @@
 ---
 name: run-meowbox
-description: Run, drive and check the MeowBox speaker and its PC agent - take screenshots of the speaker's screen, switch theme or night mode, play/stop the radio, send notifications and audio, read memory/stack/CPU, detect a frozen UI, capture the serial log, or test against the mock speaker/mock web server. Use after flashing (see /flash-speaker) or to reproduce a bug on the device.
+description: Run, drive and check the MeowBox speaker and its PC agent - take screenshots of the speaker's screen, switch theme or night mode, play/stop the radio, send notifications and audio, read memory/stack/CPU, detect a frozen UI, check the battery log and runtime (how long a charge lasted, did it cut off safely), find the speaker's IP, check a slow or hung web page, capture the serial log, or test against the mock speaker/mock web server. Use after flashing (see /flash-speaker), to reproduce a bug on the device, or when the user asks whether the speaker/box is OK after using it.
 ---
 
 # Run and drive MeowBox
@@ -12,16 +12,21 @@ root. To build and flash first, use `/flash-speaker`.
 
 ## Prerequisites (this Windows PC)
 - `py -3.14` (has Pillow, pyserial, comtypes, psutil). The default `python` is 3.15 with no packages: don't use it.
-- The speaker's IP is on its System tile (5th screen). Put it in `MEOWBOX_HOST`; the web password defaults to
-  `m3owb0x2026` for the mock; a real speaker has a random first password shown on its System tile until the owner
-  changes it: put the speaker's password in `MEOWBOX_PASS` (ask the user, don't guess: wrong logins lock you out).
+- The speaker's IP changes with DHCP (it moved .128 -> .172 between two days): `py -3.14 $D find` scans this PC's
+  /24 for `/api/ping` (no login) and prints `ip name version`. Put it in `MEOWBOX_HOST`.
+- A real speaker has a random first password (System tile, until the owner changes it): put it in `MEOWBOX_PASS`.
+  Ask the user, don't guess. Without it the driver refuses to log in; only `localhost` gets the mock's `m3owb0x2026`.
+  The user is `meowbox`.
 
 ## Run (agent path): the driver
 
 ```bash
-export MEOWBOX_HOST=<speaker ip>  D=.claude/skills/run-meowbox/driver.py
+export D=.claude/skills/run-meowbox/driver.py
+py -3.14 $D find                       # "192.168.1.172  MeowBox-09E5  0.3.3"
+export MEOWBOX_HOST=<speaker ip> MEOWBOX_PASS=<web password>
 py -3.14 $D wait-up                    # after flash / reboot: waits until login works, prints the version
-py -3.14 $D status                     # ver, build, mode, rssi, pc, vol, play {st,id,name,title}
+py -3.14 $D status                     # ver, elf (which image runs), build, mode, rssi, pc, vol, play {...}
+py -3.14 $D ota firmware/build/meowbox-signed.bin   # signed image over Wi-Fi (~50 s), see /flash-speaker
 py -3.14 $D shot --tile 1 --mask --out radio.png   # PNG at 2x; --mask tints what the case hides
 py -3.14 $D theme zen                  # swiss | cyberpunk | zen | brutal (rebuilds every tile)
 py -3.14 $D night on                   # on | off | auto
@@ -32,8 +37,28 @@ py -3.14 $D api GET api/config/alarms  # any endpoint; JSON body as 3rd arg: api
 py -3.14 $D mem                        # heap + lowest free stack of every task
 py -3.14 $D cpu --secs 3               # per-task CPU, one core = 100 %
 py -3.14 $D ui-alive                   # "ok: taskLVGL x%" or "FROZEN" (exit 1) - the screen-freeze check
+py -3.14 $D battery --csv bat.csv      # sessions in local time (UTC+7) with flags + log coverage, saves log.csv
+py -3.14 $D stall --secs 8             # /api/ping latency while clients send half a request / sit idle (~50 s)
 py -3.14 $D serial --secs 20 --grep "starting|pc:|player"   # USB log; REBOOTS the speaker, see Gotchas
 ```
+
+**Battery check** ("I ran it flat, is it OK?"): `battery` prints one line per session (last 10): `min`, `from->to` %,
+`mV_from->to`, average brightness, radio minutes, `end` (`plugged` | `empty` | `off`), `full_h` (projected 100->0 %)
+and %/h. Read it like this:
+- A discharge that ends `empty` should stop near the 3300 mV cut-off (~3250 mV smoothed). The note `ran far under the
+  3300 mV cut-off` (2.8-2.97 V) is the old shutdown bug.
+- `voltage rose: was still charging` marks a false "unplugged": a touch while charging steps the voltage down like
+  unplugging. Firmware after 2026-11-30 drops these sessions; older firmware keeps them, and each one pushed the real
+  discharge out of the log.
+- Normal runtime with the radio off at low brightness: 4.2-4.6 h (`full_h`), ~20-24 %/h.
+- `log.csv: N lines, from .. to`: the raw per-minute log holds only the last kept session plus the current one. If it
+  doesn't cover the discharge you asked about, the sessions line is all that is left.
+- The low-battery notifications ("Pin còn 15%", "Pin yếu") can't be checked afterwards: `api GET api/notify/history`
+  is RAM only, cleared by the reboot that follows the cut-off.
+
+**Web stall check** (`stall`): baseline ~0.2 s. Each client that sends half a request holds the single web server task
+for `recv_wait_timeout` (2 s since 2026-11-30, 5 s before), one after another: 1 client -> ~2.1 s, 3 clients -> ~6 s.
+8 idle connections are fine (LRU purge closes the oldest). Much higher numbers mean something else holds the server.
 
 Station ids come from `py -3.14 $D api GET api/config/radio`. Tiles: 0 clock, 1 radio, 2 PC, 3 cat, 4 system.
 
@@ -47,9 +72,11 @@ py -3.14 firmware/tools/swipe_bench.py --host $MEOWBOX_HOST              # swipe
 ```
 
 ## Run without the speaker
-- **Web API / web page:** `py -3.14 firmware/web/mock_server.py --port 8099`, then the driver with
-  `MEOWBOX_HOST=localhost:8099` (`wait-up`, `status`, `theme`, `radio`, `notify`, `shot`, `api` work). The web page is
-  at http://localhost:8099.
+- **Web API / web page:** `py -3.14 firmware/web/mock_server.py --port 8099 --no-auth`, then the driver with
+  `MEOWBOX_HOST=localhost:8099` (`wait-up`, `status`, `theme`, `radio`, `notify`, `shot`, `battery`, `api` work). The
+  web page is at http://localhost:8099. Without `--no-auth` every call gets `403 def_pw` (since 0.3.3 the default
+  password must be changed first). Stop it by the PID listening on the port:
+  `taskkill //PID $(netstat -ano | grep ":8099 .*LISTEN" | awk '{print $NF}' | head -1) //F`.
 - **PC agent** (Rust): from `pc-agent/` in Git Bash, a mock speaker plus the agent built from source in a scratch
   profile. The profile variables go on the agent's command only: with them the real installed agent's settings,
   Claude Code hooks and `%LOCALAPPDATA%` tools stay untouched; on `py` they would hide its packages (aiohttp).
@@ -70,6 +97,9 @@ py -3.14 firmware/tools/swipe_bench.py --host $MEOWBOX_HOST              # swipe
 - Web UI tests: from `firmware/web/`, `node --check src/app.js` and `py -3.14 test_api.py` (prints `ALL PASSED`).
 
 ## Gotchas
+- **Wrong logins are expensive.** Each one costs ~0.45 s of the only web server task (PBKDF2), 5 in a row lock this
+  PC's address out (429, 30 s, doubling), and the page in the user's browser on this PC shares that address. The
+  driver stops at the first 401 (`login refused ... Not retrying`), `wait-up` included; don't loop it with guesses.
 - **Opening COM10 reboots the speaker** (USB-Serial/JTAG reset on open, even with DTR/RTS low). Every `serial` run
   starts with a boot log and drops all web sessions; run `wait-up` afterwards. Only one process can hold COM10 -
   stop a running `serial` before `idf.py ... flash`.
@@ -94,6 +124,9 @@ py -3.14 firmware/tools/swipe_bench.py --host $MEOWBOX_HOST              # swipe
   `ui: screen sleep`).
 
 ## Troubleshooting
+- `wait-up` / `status` print nothing for 20+ s, or `ping` gets no reply: the IP changed. `py -3.14 $D find`.
+- `login needed: set MEOWBOX_PASS`: a real speaker and no password given. Ask the user for it.
+- `GET /api/... -> HTTP 403 {"err": "def_pw"}` on the mock: start it with `--no-auth`.
 - `GET /api/... -> HTTP 503 {"err":"busy"}` from `radio play <youtube id>`: the speaker has no PC relay. Check
   `status` shows `"pc": true`; the agent must be running on the PC.
 - `wait-up` prints `not reachable`: wrong IP (it changes with DHCP; read it on the System tile) or the speaker is

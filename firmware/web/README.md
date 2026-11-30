@@ -50,7 +50,7 @@ python build.py --dist out/   # thêm: ghi các file đã build ra out/ để xe
   file theme) ≤ 30 KB, `build.py` báo lỗi nếu vượt. Font và ảnh xem trước tải riêng. `pages.js` is not part of the
   first load either, and neither are the strings only it uses: the build splits each `lang/<code>.json` into the keys
   named in `app.js` / `index.html` (loaded with the page) and the rest, `lang/<code>-p.json` (listed in `MB.q`, loaded
-  with `pages.js` and again on a language switch). 22.8 KB in 0.3.3 after the split (25.4 KB before).
+  with `pages.js` and again on a language switch). 22.8 KB in 0.3.4 after the split (25.4 KB in 0.3.3).
 - `build.py` adds a Content-Security-Policy `<meta>` to `index.html`: scripts only from the speaker (the inline one by
   its hash), `connect-src` only the speaker, Radio Browser and open-meteo. The firmware adds `X-Content-Type-Options:
   nosniff` and `Referrer-Policy: no-referrer`. The outside hosts are the `'https://…/'` URLs found in `app.js`, so a

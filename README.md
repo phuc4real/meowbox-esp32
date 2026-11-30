@@ -136,6 +136,9 @@ python -m esptool --port COM10 -b 921600 write-flash 0 backup\speaker_full_16MB.
       clearer web pages (Wi-Fi join results, real login lockout, one Save for alarms, phone layouts, less used pages
       loaded on demand); the agent finds the speaker by name when its IP changes and removes its Claude Code hooks
       when uninstalled
+- [x] 0.3.4 (firmware only): the web page's first load is 22.8 KB instead of 25.4 KB (the strings of the less used
+      pages come with them); a phone or PC that drops off Wi-Fi halfway through a request stalls the web page for 2 s
+      at most instead of 5 s each; a touch while charging no longer replaces the last real battery discharge log
 - [ ] Open items in [docs/backlog.md](docs/backlog.md): 24 h soak and hands-on checklist, update edge cases
       (rollback, Wi-Fi lost while downloading), battery calibration, web UI size, mini game, which "free" GPIOs reach
       pads

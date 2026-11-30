@@ -8,6 +8,7 @@ firmware phục vụ bằng `esp_http_server`.
 | File | Nội dung |
 |---|---|
 | `src/index.html`, `src/app.css`, `src/app.js` | ứng dụng một trang, route bằng hash (`#/radio`, `#/look`…) |
+| `src/pages.js` | less used pages (alarms, weather, appearance, Meow Coding, notifications, PC, system), loaded by `app.js` the first time one opens, so the first page load stays under budget |
 | `src/lang/vi.json`, `src/lang/en.json` | mọi chuỗi giao diện, mỗi ngôn ngữ một file, cùng bộ khoá |
 | `src/theme/<id>.css` | chi tiết riêng của từng theme, chỉ tải file của theme đang dùng |
 | `assets/fonts/`, `assets/themes/*.png` | font (sinh bởi `tools/fonts/gen_theme_fonts.py`) và ảnh xem trước theme |
@@ -46,7 +47,12 @@ python build.py --dist out/   # thêm: ghi các file đã build ra out/ để xe
 - Firmware gửi file có hash với `Cache-Control: public, max-age=31536000, immutable`, font và ảnh `max-age=604800`,
   `index.html` `no-cache`. Mọi file có `ETag`; `If-None-Match` khớp thì trả `304` (xem "Static files" trong `API.md`).
 - Ngân sách: bản gzip của lần tải đầu (`index.html` + `themes.css` + `app.css` + `app.js` + một file ngôn ngữ + một
-  file theme) ≤ 30 KB, `build.py` báo lỗi nếu vượt. Font và ảnh xem trước tải riêng.
+  file theme) ≤ 30 KB, `build.py` báo lỗi nếu vượt. Font và ảnh xem trước tải riêng. `pages.js` is not part of the
+  first load either.
+- `build.py` adds a Content-Security-Policy `<meta>` to `index.html`: scripts only from the speaker (the inline one by
+  its hash), `connect-src` only the speaker, Radio Browser and open-meteo. The firmware adds `X-Content-Type-Options:
+  nosniff` and `Referrer-Policy: no-referrer`. The outside hosts are the `'https://…/'` URLs found in `app.js`, so a
+  URL called from `pages.js` must also appear in `app.js`; `index.html` may hold only one inline `<script>`.
 
 ## Theme
 
@@ -65,6 +71,7 @@ python build.py --dist out/   # thêm: ghi các file đã build ra out/ để xe
   khoá như `vi.json` (`test_api.py` kiểm tra hai file cùng bộ khoá và mọi khoá `t('…')` trong code đều có).
   Ngôn ngữ trên màn loa chỉnh riêng ở trang Hiển thị.
 - Không dùng `alert()`/`confirm()`: mọi hộp thoại là modal trong trang.
-- Loa còn dùng mật khẩu mặc định (công khai) thì sau khi đăng nhập trang chỉ hiện ô đổi mật khẩu; API trả
-  `403 def_pw` cho mọi thứ khác tới khi đổi xong.
+- While the speaker still uses its first password (random per speaker since 0.3.3, shown on its System tile), the
+  page shows only the change-password form after login; the API answers `403 def_pw` to everything else until it is
+  changed. The mock uses the fixed `m3owb0x2026` instead.
 - Tên thành phố từ open-meteo đôi khi dùng chữ `Ð` (U+00D0); trang web đổi sang `Đ` (U+0110) cho khớp font trên loa.

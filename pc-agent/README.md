@@ -14,6 +14,8 @@ A small Windows app that does this for the MeowBox speaker:
 
 Since 0.3.0 the agent is written in Rust (it was Python up to 0.2.x; `docs/rewrite_pc_agent.md`). Same settings,
 same files, same protocol: installing 0.3 over 0.2 keeps the speaker, token, autostart and Meow Coding.
+Speakers from 0.3.3 on speak protocol 3 (the relay checks the notify token) and refuse an older agent: the tray says
+so, and installing the agent of the same release fixes it.
 
 ## Install (recommended)
 
@@ -26,6 +28,9 @@ Download `MeowBoxAgent-Setup-x.y.z.exe` (~6 MB) from
 - downloads the latest yt-dlp into `%LOCALAPPDATA%\MeowBox\bin\yt-dlp` (not bundled, so it can always be updated);
 - removes what the Python agent left (its `_internal` folder, `yt-dlp.pyz`), keeping the settings;
 - speaks Vietnamese on a Vietnamese Windows, English otherwise.
+
+Uninstalling also removes the Meow Coding hooks and status line from `~/.claude/settings.json` (`meowbox coding
+uninstall`), so Claude Code does not keep calling a port nothing answers; it asks before deleting the settings.
 
 After installing, the agent starts, shows a cat in the system tray, and the first time opens its window.
 
@@ -47,7 +52,8 @@ Below it, two tabs:
   Under the rows: "Gửi thông báo thử" (test notification) and "Nối lại loa ngay" (reconnect now).
 - **Cài đặt** (settings), one list: agent version and update (downloads the new installer with a progress bar,
   checks it against the release's `SHA2-256SUMS`, keeps it locked so nothing can swap it, and runs it; a release
-  without that file opens the release page instead), yt-dlp, ffmpeg (progress bars too), daily update check, run at Windows start, relay port, language
+  without that file opens the release page instead), yt-dlp, ffmpeg (progress bars too, also for the yt-dlp
+  download the agent starts by itself on first run), daily update check, run at Windows start, relay port, language
   (follows Windows: Vietnamese, else English; or pick one); log folder, GitHub, about.
 
 The window remembers its position and size. Every control is reachable with Tab and has a name for Narrator.
@@ -64,11 +70,13 @@ connected, the token refused, the speaker taken over by another PC, the ffmpeg d
 each new agent version once. Connecting is silent (the cat opens its eyes). Meow Coding on/off and the test
 notification answer with a toast every time.
 
-The agent does not look for the speaker on the network (no mDNS, no UDP broadcast): security software on company
-PCs blocks or flags that kind of scan. It only connects to the IP you typed (`host`) or the last one that worked
+The agent does not scan the network for the speaker (no mDNS queries of its own, no UDP broadcast): security software
+on company PCs blocks or flags that kind of scan. It connects to the IP you typed (`host`) or the last one that worked
 (`last_host`), and checks the speaker's **name** (`MeowBox-1A2B`) through `/api/ping` so a home with two speakers
-does not connect to the wrong one. When the speaker's IP changes, type it again in **Kết nối loa** (or
-`meowbox config --set-host IP`); better, give the speaker a fixed IP on the router. A speaker takes one PC at a time.
+does not connect to the wrong one. When neither answers (the router gave the speaker a new IP), it asks Windows for
+`meowbox-1a2b.local`, as any program would, and checks that address the same way. Where `.local` names don't resolve
+(some company networks), type the new IP in **Kết nối loa** (or `meowbox config --set-host IP`); better, give the
+speaker a fixed IP on the router. A speaker takes one PC at a time.
 
 Settings: `%APPDATA%\MeowBox\agent.json`. Log: `%APPDATA%\MeowBox\agent.log` (rotated at 1 MB × 3).
 
@@ -189,7 +197,7 @@ Output: `packaging\build\MeowBoxAgent-Setup-<version>.exe` (~6 MB, no yt-dlp or 
 ## Test without a speaker (mock)
 
 `mock_speaker.py` (Python, aiohttp) plays the speaker: `/ws/pc` (one PC at a time, `busy`, `take`), `/api/ping`,
-`/api/theme` (`--theme zen`), `/api/notify*`, `/api/pc/relay_test` as the firmware does (no mDNS/UDP: the agent does not use them).
+`/api/theme` (`--theme zen`), `/api/notify*`, `/api/pc/relay_test` as the firmware does (no mDNS of its own: name lookups go through Windows).
 
 ```powershell
 py -3.14 mock_speaker.py --port 8081 --name MeowBox-AAAA

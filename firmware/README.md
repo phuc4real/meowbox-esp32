@@ -92,7 +92,7 @@ server. API: [web/API.md](web/API.md) "Update".
 
 | Where | What |
 |---|---|
-| Screen | swipe left/right: **Clock → Radio → PC → Cat → System** (PC is skipped while no agent is connected). Turns off after 5 idle minutes (web: Appearance → "Screen off after", 0 = never), but not while on USB power; a button, a touch, an alarm or a notification wakes it, and that press does nothing else |
+| Screen | swipe left/right: **Clock → Radio → PC → Cat → System** (PC is skipped while no agent is connected; a one-time tip shows the swipe). Turns off after 5 idle minutes (web: Appearance → "Screen off after", 0 = never), but not while on USB power; a button, a touch, an alarm or a notification wakes it, and that press does nothing else |
 | Middle button | power only: holding it switches the speaker off (hardware). The firmware can't see it |
 | Volume buttons | click ±5, hold to repeat. During an alarm: click = snooze, hold ~1 s = stop |
 | Cat corner on the clock | tap to open the Cat tile |
@@ -161,7 +161,7 @@ PC screen, media keys, YouTube relay and spoken notifications: see [../pc-agent/
 |---|---|---|---|
 | nvs | 0x9000 | 16 KB | Wi-Fi driver settings and PHY calibration (about 10 of 263 entries used) |
 | otadata | 0xd000 | 8 KB | which app slot boots |
-| ota_0 / ota_1 | 0x20000 / 0x560000 | 5.25 MB each | app with the web UI inside (3.02 MB in 0.3.0; OTA, rollback enabled) |
+| ota_0 / ota_1 | 0x20000 / 0x560000 | 5.25 MB each | app with the web UI inside (3.14 MB in 0.3.3; OTA, rollback enabled) |
 | (free) | 0xaa0000 | 4.4 MB | unallocated, see below |
 | data | 0xf00000 | 1 MB | LittleFS: settings, Wi-Fi list, password hash, battery log (about 30 KB used, the battery log grows to ~200 KB) |
 
@@ -177,8 +177,9 @@ is unchanged. What that means:
 
 On first boot MeowBox imports the Wi-Fi networks that xiaozhi saved in NVS.
 
-Forgot the web password? Erase only the `data` partition over USB. That resets settings, Wi-Fi list, stations,
-alarms, cat, password and token to the defaults, and keeps the firmware:
+Forgot the web password? Hold the System tile's Wi-Fi button for 10 s: the speaker makes a new first password, shows
+it, and logs everyone out; nothing else changes. Without a working screen, erase only the `data` partition over USB.
+That resets settings, Wi-Fi list, stations, alarms, cat, password and token to the defaults, and keeps the firmware:
 
 ```powershell
 python -m esptool --port COM10 erase-region 0xf00000 0x100000

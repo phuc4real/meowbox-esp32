@@ -36,11 +36,15 @@ Mở lại Wi-Fi cài đặt khi đổi mạng hoặc mang loa đi chỗ khác:
 Mất Wi-Fi quá 5 phút (ví dụ đổi router) thì loa tự mở Wi-Fi cài đặt trong lúc vẫn thử nối lại.
 
 Loa nhớ nhiều mạng Wi-Fi. Mỗi lần khởi động, nó thử trước các mạng đang có sóng, theo thứ tự bạn xếp trên web.
+Mạng có mật khẩu phải dùng WPA2 hoặc mới hơn; router cũ chỉ có WEP hay WPA thì loa không vào.
+
+Chọn một Wi-Fi khác trên web mà loa không vào được thì loa ở lại mạng cũ và hiện lý do trên màn hình: sai mật
+khẩu, không thấy mạng này, hoặc không vào được.
 
 ## 2. Trên loa
 
-Vuốt trái/phải để đổi màn: **Đồng hồ → Radio → Máy tính → Mèo → Hệ thống**. Khi chưa có máy tính nào nối loa
-thì màn Máy tính được bỏ qua: vuốt từ Radio sang thẳng Mèo.
+Vuốt trái/phải để đổi màn: **Đồng hồ → Radio → Máy tính → Mèo → Hệ thống**. Lần đầu dùng, loa hiện một gợi ý
+vuốt. Khi chưa có máy tính nào nối loa thì màn Máy tính được bỏ qua: vuốt từ Radio sang thẳng Mèo.
 
 | Nút | Bấm | Ghi chú |
 |---|---|---|
@@ -49,14 +53,15 @@ thì màn Máy tính được bỏ qua: vuốt từ Radio sang thẳng Mèo.
 | VOL+ và VOL− cùng lúc, giữ 3 giây | mở Wi-Fi cài đặt | |
 
 - **Đồng hồ**: giờ, ngày dương và âm lịch, thời tiết. Chạm vào góc có con mèo để sang màn Mèo.
-- **Radio**: đài đang phát, tên bài, mức đệm. Khi đang tải hiện "Đang tải N%".
+- **Radio**: đài đang phát, tên bài, mức đệm. Khi đang tải hiện "Đang tải N%", chờ quá 3 giây thì kèm số giây.
+  Đài lỗi thì hiện lý do ngắn: đài báo lỗi, đài không trả lời, danh sách phát lỗi, định dạng lạ, mạng chập chờn.
 - **Máy tính**: CPU, RAM, GPU, nhiệt độ, mạng của máy tính, bài đang phát và các nút ⏮ ⏯ ⏭. Cần cài PC agent (mục 7).
 - **Mèo**: mục 8.
 - **Hệ thống**:
   - Wi-Fi và địa chỉ web của loa, dạng `meowbox-xxxx.local` và IP;
   - pin và thời gian còn lại;
-  - phiên bản, kèm thông báo khi có bản mới;
-  - lúc phát radio thì hiện số liệu: tốc độ tải, độ dài đệm, số lần ngắt;
+  - phiên bản, kèm thông báo khi có bản mới; khi chưa đổi mật khẩu web thì chỗ này hiện mật khẩu ban đầu;
+  - nút Wi-Fi: bấm để mở Wi-Fi cài đặt, giữ 10 giây để đặt lại mật khẩu web (mục 12);
   - phần thử mic.
 
 ## 3. Trang web của loa
@@ -88,6 +93,8 @@ máy tính phải cùng mạng Wi-Fi với loa.
 
 ## 4. Radio
 
+Thêm, sửa, xoá và xếp đài chỉ làm được trên trang web. Trên loa chỉ chọn đài để phát.
+
 - **Thêm đài**: ở trang Radio, tìm theo tên hoặc thể loại (dữ liệu từ Radio Browser), bấm "Nghe thử", rồi thêm vào
   danh sách. Có link stream sẵn thì dùng "Thêm đài bằng link" (link bắt đầu bằng `http://` hoặc `https://`).
 - **Loại đài loa phát được**: MP3, AAC, HLS (`.m3u8`, ví dụ VOV), danh sách `.pls`/`.m3u`. Link YouTube (video,
@@ -99,10 +106,13 @@ máy tính phải cùng mạng Wi-Fi với loa.
   - bị ngắt thì loa tự tăng bộ đệm lên 6 rồi 10 giây;
   - máy chủ đài trả dữ liệu quá chậm thì loa tự nối lại.
 
-  Muốn biết vì sao bị ngắt thì xem số liệu trên màn Hệ thống hoặc trang Radio. Tốc độ tải thấp hơn bitrate của đài
-  nghĩa là mạng không đủ nhanh cho đài đó.
+  Muốn biết vì sao bị ngắt thì xem số liệu trên trang Radio (màn Radio trên loa chỉ hiện lý do ngắn). Tốc độ tải
+  thấp hơn bitrate của đài nghĩa là mạng không đủ nhanh cho đài đó.
+- Link đài dài tối đa 400 ký tự (link YouTube 120). Link trỏ vào chính máy (`localhost`, `127.0.0.1`) không dùng được.
 
 ## 5. Báo thức
+
+Thêm và sửa báo thức chỉ làm được trên trang web. Trên loa chỉ tắt hoặc báo lại khi báo thức kêu.
 
 - Mỗi báo thức có giờ, các ngày trong tuần, âm thanh và số phút báo lại.
 - Trên trang Báo thức, giờ nhập theo kiểu 24 giờ (ví dụ `06:30`, `18:45`). Thêm hoặc sửa xong thì bấm **Lưu**,
@@ -143,7 +153,8 @@ curl -H "Authorization: Bearer TOKEN" -H "Content-Type: application/json" \
 2. Cài xong, icon con mèo hiện ở khay hệ thống và cửa sổ MeowBox Agent tự mở ở trang **Kết nối**. Nhập IP của loa
    (xem ở tile Hệ thống trên màn hình loa) và dán token (bắt buộc, lấy ở trang Thông báo của loa). Agent tự kiểm tra
    từng dòng: IP, token, rồi loa có gọi được máy tính không (YouTube relay). Dòng nào qua thì hiện ✓; dòng nào lỗi thì
-   mở ra lý do và cách sửa. Loa đổi IP thì bấm vào icon con mèo để mở cửa sổ và nhập IP mới.
+   mở ra lý do và cách sửa. Loa đổi IP thì agent tự tìm lại loa theo tên `meowbox-xxxx.local`. Mạng nào không tìm
+   được theo tên (một số mạng công ty) thì bấm vào icon con mèo để mở cửa sổ và nhập IP mới.
 3. Cửa sổ mặc cùng theme với loa (Swiss, Cyberpunk, Zen, Brutalism), sáng hay tối theo Windows. Trên cùng là màn
    Máy tính của loa thu nhỏ: CPU, RAM, GPU, nhiệt độ và bài đang phát, đúng như loa đang hiện. Khi chưa nối được, chỗ
    đó nói lý do và có nút để sửa. Trang **Cài đặt**: cập nhật agent, yt-dlp, ffmpeg, chạy cùng Windows, ngôn ngữ.
@@ -154,6 +165,12 @@ curl -H "Authorization: Bearer TOKEN" -H "Content-Type: application/json" \
 
 Agent gửi số liệu máy và bài đang phát lên màn Máy tính, nhận lệnh ⏮ ⏯ ⏭ và âm lượng từ loa, và làm relay cho
 YouTube. Mỗi loa chỉ nhận một máy tính mỗi lúc. Muốn đổi sang máy khác thì chọn "Giành quyền nối loa" trong menu.
+
+Cập nhật loa thì cài luôn agent cùng phiên bản. Từ bản 0.3.3, loa không nhận agent cũ hơn 0.3.3 (cửa sổ agent báo
+"Loa cần MeowBox Agent mới hơn"), và agent mới không phát được YouTube qua loa cũ.
+
+Gỡ agent (Settings → Apps của Windows) thì gỡ luôn Meow Coding khỏi Claude Code. Trình gỡ hỏi có xoá cả cài đặt, log
+và công cụ đã tải không.
 
 Chi tiết: [pc-agent/README.md](pc-agent/README.md).
 
@@ -209,6 +226,10 @@ trong menu ở khay hệ thống. Các phiên Claude Code mở sau đó sẽ hi�
 
 Cài đặt, Wi-Fi, đài và báo thức đều được giữ nguyên.
 
+Loa chỉ cài firmware có chữ ký của MeowBox, cả khi cập nhật từ GitHub lẫn khi tải file lên tay. File
+`meowbox-x.y.z.bin` ở Releases đã có chữ ký. File tự build mà chưa ký thì trang web báo file chưa được ký, loa giữ nguyên bản đang
+chạy. Tải lên bản cũ hơn bản đang chạy cũng bị từ chối: muốn quay về bản cũ thì phải nạp qua cáp USB.
+
 Loa còn chạy bản 0.1.0 thì chưa có nút cập nhật. Tải file `meowbox-x.y.z.bin` ở Releases, rồi tải lên ở mục
 **Cập nhật firmware** trên trang web.
 
@@ -219,7 +240,7 @@ Loa còn chạy bản 0.1.0 thì chưa có nút cập nhật. Tải file `meowbo
 | Không mở được `meowbox-xxxx.local` | dùng IP trên màn Hệ thống; kiểm tra điện thoại có cùng Wi-Fi với loa |
 | Quên mật khẩu web | trên loa, vào màn Hệ thống và giữ nút Wi-Fi 10 giây: loa đặt mật khẩu ban đầu mới, hiện ngay trên màn hình. Mọi máy phải đăng nhập lại, máy đang bị khoá vì nhập sai cũng được mở |
 | Loa không vào được Wi-Fi mới | mở Wi-Fi cài đặt (giữ VOL+ và VOL− 3 giây) và nhập lại |
-| Radio hay ngắt | xem số liệu ở màn Hệ thống: tốc độ tải thấp hơn bitrate là do mạng. Thử đài bitrate thấp hơn (64 kbps) |
+| Radio hay ngắt | xem số liệu ở trang Radio trên web: tốc độ tải thấp hơn bitrate là do mạng. Thử đài bitrate thấp hơn (64 kbps) |
 | YouTube không phát | máy tính phải bật PC agent và đã nối loa. Trong cửa sổ Kết nối loa có bước kiểm tra relay. Mạng Windows đặt là Public thì bấm "Cho phép trên mạng này" |
 | Màn PC trống | agent chưa chạy hoặc đang nối loa khác: xem icon con mèo ở khay hệ thống |
 | Loa tự khởi động lại, hoặc màn bị đứng một lúc | **Cài đặt → Hệ thống → Nhật ký lỗi**: lý do khởi động lại lần trước và các lỗi ngay trước đó (mất khi rút điện). Gửi kèm phần này khi báo lỗi |

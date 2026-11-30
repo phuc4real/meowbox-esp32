@@ -62,7 +62,9 @@ other projects.
 Download from [Releases](https://github.com/phuc4real/meowbox-esp32/releases/latest):
 
 - `meowbox-<ver>.bin`: the firmware, web UI included. A speaker already on MeowBox updates itself from the web page
-  (**System → Check now → Update now**; it checks size and SHA-256 and rolls back if the new image does not start).
+  (**System → Check now → Update now**; it checks size, SHA-256 and the release signature, and rolls back if the new
+  image does not start). From 0.3.3 the speaker installs only signed firmware, also for a manual upload, and never an
+  older version over the air.
   On 0.1.0, upload the `.bin` under **Firmware update** on the web page. Settings and Wi-Fi are kept.
 - `MeowBoxAgent-Setup-<ver>.exe`: the Windows PC agent (tray app, installer). See [pc-agent/README.md](pc-agent/README.md).
 - `manifest.json`: what the speaker reads to find updates.
@@ -124,6 +126,15 @@ python -m esptool --port COM10 -b 921600 write-flash 0 backup\speaker_full_16MB.
       [docs/perf/results-0.3.1.md](docs/perf/results-0.3.1.md)); readable, distinct status colours in every
       theme; a steady clock colon in Swiss and Zen; a login limit shared by all addresses; the agent's installer
       can't be swapped between its check and its start
+- [x] 0.3.3: each speaker gets a random first web password shown on its System tile (hold the Wi-Fi button 10 s to
+      reset it); only signed firmware is installed over the air, never an older one; PBKDF2 password hashes, the
+      notify token only in the `Authorization` header, a content security policy, WPA2 or better for saved networks;
+      the relay checks the token too (protocol 3: install the 0.3.3 agent with it); a reminder at 15 % battery,
+      a shutdown before the battery runs flat and "Battery flat" at power-on; text on the speaker shown whole
+      (notification cards, long station and cat names, Zen); the speaker says why a Wi-Fi or a station failed;
+      clearer web pages (Wi-Fi join results, real login lockout, one Save for alarms, phone layouts, less used pages
+      loaded on demand); the agent finds the speaker by name when its IP changes and removes its Claude Code hooks
+      when uninstalled
 - [ ] Open items in [docs/backlog.md](docs/backlog.md): 24 h soak and hands-on checklist, update edge cases
       (rollback, Wi-Fi lost while downloading), battery calibration, web UI size, mini game, which "free" GPIOs reach
       pads

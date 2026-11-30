@@ -20,7 +20,7 @@ below was found from the device itself (boot log, disassembly, probing). See
 | Touch | **Hynitron CST816S** | I2C `0x15`, polled (INT not wired), coordinates already in screen space |
 | Backlight | PWM on GPIO13 | active high |
 | Buttons | volume up GPIO40, volume down GPIO39 (active low) | the middle button is a hardware power switch (hold = off), not wired to the ESP32 |
-| Battery | Li-ion cell with charger | charge detect GPIO47, voltage on GPIO17 (ADC2 CH6, 1:2 divider assumed) |
+| Battery | Li-ion cell with charger | charge detect GPIO47 (unreliable), voltage on GPIO17 (ADC2 CH6, 1:2 divider assumed) |
 | USB | native USB-Serial/JTAG (VID `303A`, PID `1001`) | appears as a COM port; flashing needs no buttons |
 
 Security eFuses are all off: no secure boot, no flash encryption, every key block empty, so **any
@@ -67,3 +67,6 @@ firmware can be flashed**. A full flash backup of the vendor state should be kep
   ratio has not been checked with a multimeter yet.
 - The ADC → % table (1970 = 0 % … 2430 = 100 %) comes from the vendor firmware and still needs a real
   full-discharge run to confirm.
+- The charge-detect pin (GPIO47) is not reliable: measured 2026-11-29 it stayed low through a whole charge from 0 %.
+  The firmware also counts the speaker as charging when a PC is on USB or the battery voltage keeps rising
+  (`board_is_charging()`; details in [pinmap.md](pinmap.md)).

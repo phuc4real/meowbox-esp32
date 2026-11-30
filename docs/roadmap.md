@@ -6,8 +6,8 @@ Các ý tưởng để dành, chưa xếp vào bản nào. Khi quyết định l
 | Ý tưởng | Khi nào làm | Trạng thái |
 |---|---|---|
 | MeowBox Cloud (Cloudflare Worker) | khi số liệu ở mục 4 của v0.2.0 cho thấy vẫn thiếu băng thông (đo ở chỗ Wi-Fi yếu: [backlog.md](backlog.md), "Checks on the device"), hoặc cần thông báo khi loa ở ngoài | để dành |
-| Tối ưu lại các theme về UI/UX | sau v0.2.0 | done except Brutalism's swipe FPS ("Still to do" below) |
-| PC agent UI/UX | v0.3.1 | planned: [enhance_agent.md](enhance_agent.md) part B |
+| Tối ưu lại các theme về UI/UX | sau v0.2.0 | done; swiping at 30-35 FPS in every theme since 0.3.2 ([perf/swipe-fps.md](perf/swipe-fps.md)) |
+| PC agent UI/UX | v0.3.1 | done in 0.3.1 (below) |
 
 ---
 
@@ -102,7 +102,7 @@ chủ chuyển mã luồng nhạc như trên.
   Cyberpunk (+1.4 clock, +4 cat). The real cost was the cat tile at ~15 % in every theme: its 200 ms tick set styles,
   size and the hidden flag every time, redrawing the scaled cat. Now it touches LVGL only on change: 4.4-5.6 %.
 - The cat follows night mode with a darker, warmer palette.
-- Swipe FPS measured (see [backlog.md](backlog.md)); the ≥ 25 FPS goal is not met yet.
+- Swipe FPS measured ([perf/swipe-fps.md](perf/swipe-fps.md)); the ≥ 25 FPS goal was met in 0.3.2 (below).
 
 ### Done after v0.2.5
 - The Effects saver (`display.fx = eco`) means the same on the speaker and the web page: it turns off what the theme
@@ -124,8 +124,10 @@ chủ chuyển mã luồng nhạc như trên.
   the Zen ensō is made at its screen size, and the swipe animation is 250 ms instead of 400 ms. A swipe bench
   (`UI_SWIPE_BENCH` in `components/ui/ui.c`) is kept for the next measurement.
 
-### Still to do
-- Brutalism swipes at 23-24 FPS, just under the 25 goal: in [backlog.md](backlog.md) (Performance).
+### Done in 0.3.2
+- Every theme swipes at 30-35 FPS with the radio playing (Brutalism 23-24 -> 32.2): draw buffers of 48 rows instead
+  of 24 and an 80 MHz LCD clock, paid for by moving buffers and task stacks to PSRAM
+  ([perf/swipe-fps.md](perf/swipe-fps.md)).
 
 ---
 

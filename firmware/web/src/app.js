@@ -8,6 +8,8 @@ let lang=ls('lang')||'vi';
 const t=(k,v)=>{const x=L[k];if(x===undefined)return k;return v&&typeof x=='string'?x.replace(/\{(\w+)\}/g,(_,n)=>v[n]??''):x};
 // file names come from window.mbP (index.html): content-hashed in the build, plain in src/
 const loadLang=async l=>{const r=await fetch(mbP('l',l));if(!r.ok)throw Error(r.status);return r.json()};
+// the built page splits each language: what pages.js alone uses comes with it (MB.q); src/ has one whole file
+const loadMore=async l=>{const u=window.MB&&MB.q&&MB.q[l];if(!u)return{};const r=await fetch(u);if(!r.ok)throw Error(r.status);return r.json()};
 const $=s=>document.querySelector(s),main=$('#main'),nav=$('#nav'),html=document.documentElement;
 function h(tag,a,...c){const e=document.createElement(tag);
 for(const x of c.flat(9))if(x!=null&&x!==false)e.append(x.nodeType?x:''+x);
@@ -245,8 +247,10 @@ h('div',0,h('b',0,t('nSleep')),chips,lt,h('form',{class:'row',onsubmit:e=>{e.pre
 const R={ov:['home','nOv',pOv],radio:['radio','nRadio',pRadio],alarm:['alarm','nAlarm','pAlarm'],cat:['cat','nCat','pCat'],notify:['bell','nNotify','pNotify'],pc:['pc','nPc','pPc'],
 look:['set','nLook','pLook',1],wifi:[0,'nWifi',pWifi,1],wx:[0,'nWx','pWx',1],sys:[0,'nSys','pSys',1]};
 let updAvail=null; // newer firmware on GitHub: a dot on the nav (set by the system page, pages.js)
-let more=null;const page=async f=>{if(typeof f!='string')return f;
-more=more||new Promise((ok,no)=>document.head.append(h('script',{src:mbP('p','pages'),onload:ok,onerror:()=>{more=null;no(Error('pages'))}})));await more;return window[f]};
+let more=null,moreL=null;const page=async f=>{if(typeof f!='string')return f;
+more=more||new Promise((ok,no)=>document.head.append(h('script',{src:mbP('p','pages'),onload:ok,onerror:()=>{more=null;no(Error('pages'))}})));
+const l0=lang;moreL=moreL||loadMore(l0).then(x=>{if(lang==l0)Object.assign(L,x)},e=>{moreL=null;throw e});
+await Promise.all([more,moreL]);return window[f]};
 const ALIAS={disp:'look',sleep:'radio'},OWNH1={ov:1,radio:1};
 const cur=()=>{let k=location.hash.slice(2);k=ALIAS[k]||k;return R[k]?k:'ov'};
 const menu=o=>{nav.classList.toggle('open',!!o);$('#menu').setAttribute('aria-expanded',!!o)};
@@ -279,7 +283,7 @@ const p=main.querySelector('[type=password]');p&&p.focus()}
 function enter(defPw){loginShown=false;if(defPw)return mustPw();authed=true;shell(true);syncTheme();route();
 api('/api/status',{quiet:1}).then(s=>{if(s.upd){updAvail=s.upd;drawNav()}}).catch(()=>{})}
 async function logout(){try{await fetch('/api/logout',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})}catch(e){}showLogin()}
-async function setLang(l){try{L=await loadLang(l)}catch(e){return toast(t('netErr'),1)}
+async function setLang(l){try{const[c,p]=await Promise.all([loadLang(l),moreL?loadMore(l):{}]);L=Object.assign(c,p)}catch(e){return toast(t('netErr'),1)}
 lang=l;ls('lang',l);html.lang=l;names();
 if(authed)route();else if(mustCh)mustPw();else{loginShown=false;showLogin()}}
 function names(){const g=$('#lang'),o=$('#logout');g.textContent=lang=='vi'?'EN':'VI';g.setAttribute('aria-label',t('langSw'));o.title=t('logout');o.setAttribute('aria-label',t('logout'))}

@@ -3,7 +3,8 @@
 
 Inputs:
   web/src/index.html, themes.css, app.css, app.js       core files
-  web/src/lang/<code>.json                               UI strings, one file per language
+  web/src/lang/<code>.json                               UI strings, one file per language; served split in two:
+                                                         keys named in app.js/index.html, the rest with pages.js
   web/src/theme/<id>.css                                 per-theme flourishes, only the active one is loaded
   web/assets/fonts/*, web/assets/themes/*.png            fonts (tools/fonts/gen_theme_fonts.py) and theme previews
 
@@ -86,12 +87,33 @@ def main():
     srcsize, out = {}, {}   # out: served path -> raw bytes
     rename = {}             # source name -> served (hashed) name
     names = ["themes.css", "app.css", "app.js", "pages.js"]
-    names += sorted(rel(f, SRC) for f in glob.glob(os.path.join(SRC, "lang", "*.json")))
     names += sorted(rel(f, SRC) for f in glob.glob(os.path.join(SRC, "theme", "*.css")))
     for n in names:
         srcsize[n], raw = text(n)
         rename[n] = hashed(n, raw)
         out[rename[n]] = raw
+
+    # Strings: lang/<code>.json is split in two. The keys named in app.js or index.html load with the page; the rest
+    # (only pages.js uses them) load with pages.js as lang/<code>-p.json (MB.q). That halves the language file on the
+    # first page load. A key counts as used where its name appears as a whole word, so a key reached through a variable
+    # (t(o), t('bat')[k]) must still be written out somewhere in the same file; keys are never built by concatenation.
+    core_src = open(os.path.join(SRC, "app.js"), encoding="utf-8").read() + open(os.path.join(SRC, "index.html"),
+                                                                                 encoding="utf-8").read()
+    later = {}  # language -> served name of its pages.js strings
+    for f in sorted(glob.glob(os.path.join(SRC, "lang", "*.json"))):
+        n, code = rel(f, SRC), os.path.splitext(os.path.basename(f))[0]
+        src = open(f, encoding="utf-8").read()
+        strings = json.loads(src)
+        is_core = {k: bool(re.search(r"(?<![\w$])" + re.escape(k) + r"(?![\w$])", core_src)) for k in strings}
+        parts = {n: {k: v for k, v in strings.items() if is_core[k]},
+                 f"lang/{code}-p.json": {k: v for k, v in strings.items() if not is_core[k]}}
+        for pn, part in parts.items():
+            raw = json.dumps(part, ensure_ascii=False, separators=None if a.no_minify else (",", ":")).encode("utf-8")
+            srcsize[pn] = len(src.encode("utf-8")) if pn == n else 0
+            rename[pn] = hashed(pn, raw)
+            out[rename[pn]] = raw
+        names.append(n)
+        later[code] = rename[f"lang/{code}-p.json"]
 
     # index.html: point at hashed names, add the language/theme map
     srcsize["index.html"], idx = text("index.html")
@@ -102,7 +124,7 @@ def main():
             sys.exit(f"index.html must reference {n} exactly once")
     mb = {"l": {os.path.splitext(os.path.basename(n))[0]: rename[n] for n in names if n.startswith("lang/")},
           "t": {os.path.splitext(os.path.basename(n))[0]: rename[n] for n in names if n.startswith("theme/")},
-          "p": {"pages": rename["pages.js"]}}
+          "p": {"pages": rename["pages.js"]}, "q": later}
     if idx.count("/*MB*/") != 1:
         sys.exit("index.html needs one /*MB*/ marker in its inline script")
     idx = idx.replace("/*MB*/", "window.MB=" + json.dumps(mb, separators=(",", ":")) + ";")

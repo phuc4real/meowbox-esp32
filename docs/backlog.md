@@ -8,12 +8,6 @@ ideas (MeowBox Cloud) live in [roadmap.md](roadmap.md).
 - **Meow Coding: answer from the speaker.** Allow / Deny a Claude Code permission prompt by touching the cat tile
   (a blocking `PermissionRequest` hook in the agent and a message back from the speaker). The tile only shows it now.
 
-## Performance
-- **Minify the web UI** to get more room under the 30 KB first-load limit of `web/build.py` (30.3 KB of 30 in 0.3.1;
-  25.4 KB in 0.3.3 after the less used pages moved to `pages.js`, loaded on demand). Measured 2026-11-28: a stdlib token minifier saves only 178 B after gzip (gzip already removes whitespace); esbuild
-  with renaming saves ~1 KB of `app.js` but needs Node in the build. `lang/vi.json` (5.4 KB gzipped) may be the
-  better place to cut.
-
 ## Checks on the device
 - **24 h soak run** with `/run-meowbox` (radio, notifications, theme changes) plus the 0.2.0 hands-on checklist:
   buttons, battery, alarms, the setup hotspot, an unfamiliar Wi-Fi.

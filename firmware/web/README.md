@@ -48,7 +48,9 @@ python build.py --dist out/   # thêm: ghi các file đã build ra out/ để xe
   `index.html` `no-cache`. Mọi file có `ETag`; `If-None-Match` khớp thì trả `304` (xem "Static files" trong `API.md`).
 - Ngân sách: bản gzip của lần tải đầu (`index.html` + `themes.css` + `app.css` + `app.js` + một file ngôn ngữ + một
   file theme) ≤ 30 KB, `build.py` báo lỗi nếu vượt. Font và ảnh xem trước tải riêng. `pages.js` is not part of the
-  first load either.
+  first load either, and neither are the strings only it uses: the build splits each `lang/<code>.json` into the keys
+  named in `app.js` / `index.html` (loaded with the page) and the rest, `lang/<code>-p.json` (listed in `MB.q`, loaded
+  with `pages.js` and again on a language switch). 22.8 KB in 0.3.3 after the split (25.4 KB before).
 - `build.py` adds a Content-Security-Policy `<meta>` to `index.html`: scripts only from the speaker (the inline one by
   its hash), `connect-src` only the speaker, Radio Browser and open-meteo. The firmware adds `X-Content-Type-Options:
   nosniff` and `Referrer-Policy: no-referrer`. The outside hosts are the `'https://…/'` URLs found in `app.js`, so a
@@ -69,6 +71,9 @@ python build.py --dist out/   # thêm: ghi các file đã build ra out/ để xe
   Mọi chuỗi nằm trong `src/lang/<mã>.json`; trang chỉ tải file của ngôn ngữ đang chọn (`index.html` bắt đầu tải
   song song với `app.js`). Chuỗi có biến viết `{n}`, gọi `t('durM',{n:5})`. Thêm ngôn ngữ = thêm một file với đủ
   khoá như `vi.json` (`test_api.py` kiểm tra hai file cùng bộ khoá và mọi khoá `t('…')` trong code đều có).
+  A key is put with the page or with `pages.js` by whether its name appears as a word in `app.js` / `index.html`, so
+  write every key out in full somewhere in the file that uses it (`t(o)` with `o` from a literal is fine; a key built
+  by joining strings, `t('n'+x)`, would be missing until `pages.js` loads).
   Ngôn ngữ trên màn loa chỉnh riêng ở trang Hiển thị.
 - Không dùng `alert()`/`confirm()`: mọi hộp thoại là modal trong trang.
 - While the speaker still uses its first password (random per speaker since 0.3.3, shown on its System tile), the

@@ -84,6 +84,9 @@ python tools/release.py --notes notes.json --body body.md --agent ../pc-agent/pa
 
 The release also gets `SHA2-256SUMS` (the `.bin`, `manifest.json` and the agent installer): the PC agent only runs
 an installer that matches it.
+`body.md` is the GitHub release text: copy [../docs/release-template.md](../docs/release-template.md) outside the repo
+and fill it in (`release.py` fills `{ver}`, drops the comments and refuses a body with `TODO` left; `--publish` needs
+it; `--edit-body` replaces the text of a release already out).
 `notes.json` holds the short lines the web page shows (`{"vi":[...],"en":[...],"min_ver":"0.1.0"}`). Without
 `--publish` it only writes `dist/release/<ver>/`; `--base-url http://<pc>:8000/` makes a manifest for a local test
 server. API: [web/API.md](web/API.md) "Update".

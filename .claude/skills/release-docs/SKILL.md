@@ -82,5 +82,9 @@ Leave the edits in the working tree and answer with:
 - docs/hardware.md: no hardware change in the range
 ```
 
+If a release follows, also draft its GitHub release body from `docs/release-template.md` (outside the repo, e.g. the
+scratchpad) from the same list of user-visible changes, and say where it is: `release.py --publish` refuses to run
+without it.
+
 Then suggest the commit message (one English sentence, imperative, user-visible, per CLAUDE.md), e.g.
 `Update the README and docs for 0.2.2.` The user reviews the diff and commits; the release comes after.

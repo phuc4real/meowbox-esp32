@@ -7,9 +7,12 @@ Run from firmware/ after `python web/build.py` and `idf.py build`:
   python tools/release.py --notes release_notes.json                 # writes dist/release/<ver>/, nothing published
   python tools/release.py --notes release_notes.json --publish       # + gh release create v<ver> (repo must be clean)
   python tools/release.py --notes n.json --base-url http://192.168.1.10:8000/   # local test server instead of GitHub
+  python tools/release.py --notes n.json --body body.md --edit-body   # only replace the body of the published v<ver>
 
 release_notes.json: {"vi": ["Giao diện web nhẹ hơn", ...], "en": ["Lighter web UI", ...], "min_ver": "0.1.0"}
 (short lines shown on the web page; the long notes go in the GitHub release body, see --body).
+The body is written from docs/release-template.md: {ver} is filled in, HTML comments are dropped, and a body with
+"TODO" left in it is refused. --publish needs one.
 
 The version comes from PROJECT_VER in CMakeLists.txt and must match the one inside build/meowbox.bin. The speaker
 reads releases/latest/download/manifest.json, checks app.size and app.sha256 of what it wrote to flash, and only then
@@ -42,6 +45,25 @@ def git(*a):
     return subprocess.run(["git", *a], cwd=FW, capture_output=True, text=True).stdout.strip()
 
 
+def render_body(path, ver):
+    """The release body from a copy of docs/release-template.md, or exit with what is still missing."""
+    body = open(path, encoding="utf-8").read()
+    body = re.sub(r"<!--.*?-->[ \t]*\n?", "", body, flags=re.S).replace("{ver}", ver)
+    body = re.sub(r"\n{3,}", "\n\n", body).strip() + "\n"
+    left = [ln.strip() for ln in body.splitlines() if "TODO" in ln or re.search(r"\{\w+\}", ln)]
+    if left:
+        sys.exit(f"{path}: fill in or delete these lines first:\n  " + "\n  ".join(left))
+    return body
+
+
+def write_body(out, body):
+    os.makedirs(out, exist_ok=True)
+    path = os.path.join(out, "body.md")
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(body)
+    return path
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--notes", required=True, help="release_notes.json with vi/en short lines (and optional min_ver)")
@@ -50,16 +72,26 @@ def main():
     ap.add_argument("--base-url", help="where the files will be served (default: the GitHub release download URL)")
     ap.add_argument("--body", help="markdown file for the GitHub release body")
     ap.add_argument("--publish", action="store_true", help="create the GitHub release with gh (asks nothing)")
+    ap.add_argument("--edit-body", action="store_true", help="only replace the body of the published v<ver>")
     a = ap.parse_args()
+    if (a.publish or a.edit_body) and not a.body:
+        sys.exit("--publish needs --body: copy docs/release-template.md and fill it in")
 
     ver = project_ver()
+    tag = f"v{ver}"
+    out = os.path.join(FW, "dist", "release", ver)
+    body = render_body(a.body, ver) if a.body else None
+    if a.edit_body:
+        p = write_body(out, body)
+        subprocess.run(["gh", "release", "edit", tag, "--repo", REPO, "--notes-file", p], check=True)
+        print("body updated", f"https://github.com/{REPO}/releases/tag/{tag}")
+        return 0
     bver = bin_version(a.bin)
     if bver != ver:
         sys.exit(f"build/meowbox.bin is {bver!r} but PROJECT_VER is {ver!r}: rebuild")
     notes = json.load(open(a.notes, encoding="utf-8"))
     if not (isinstance(notes.get("vi"), list) and isinstance(notes.get("en"), list)):
         sys.exit("notes need 'vi' and 'en' lists")
-    tag = f"v{ver}"
     base = a.base_url or f"https://github.com/{REPO}/releases/download/{tag}/"
     if not base.endswith("/"):
         base += "/"
@@ -77,7 +109,6 @@ def main():
         "page": f"https://github.com/{REPO}/releases/tag/{tag}",
         "commit": git("rev-parse", "--short", "HEAD"),
     }
-    out = os.path.join(FW, "dist", "release", ver)
     os.makedirs(out, exist_ok=True)
     shutil.copyfile(signed, os.path.join(out, name))
     files = [os.path.join(out, name), os.path.join(out, "manifest.json")]
@@ -91,6 +122,7 @@ def main():
         for p in files:
             f.write(f"{hashlib.sha256(open(p, 'rb').read()).hexdigest()}  {os.path.basename(p)}\n")
     files.append(sums)
+    body_path = write_body(out, body) if body else None
     print(f"{tag}: {name} {len(data)} B sha256 {manifest['app']['sha256'][:16]}... -> {out}")
 
     if a.publish:
@@ -99,7 +131,7 @@ def main():
         if git("tag", "-l", tag):
             sys.exit(f"tag {tag} already exists")
         cmd = ["gh", "release", "create", tag, *files, "--repo", REPO, "--title", f"MeowBox {ver}"]
-        cmd += ["--notes-file", a.body] if a.body else ["--notes", "\n".join("- " + x for x in notes["vi"])]
+        cmd += ["--notes-file", body_path]
         subprocess.run(cmd, check=True)
         print("published", manifest["page"])
     return 0

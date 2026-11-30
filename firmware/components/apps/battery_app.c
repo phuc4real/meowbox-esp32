@@ -2,7 +2,8 @@
  *  - samples every 30 s; while on battery a line per minute is appended to /data/batt/log.csv
  *    (ts,raw,mv,pct,bri,vol,play) — survives power loss, rotated at ~2000 lines
  *  - a "session" = from unplugging to plugging in / running empty / switching off; finished sessions are kept
- *    in /data/batt/sessions.json (last 10) with duration, % used and conditions
+ *    in /data/batt/sessions.json (last 10) with duration, % used and conditions. Each session starts a new log and
+ *    the last kept one moves to log.old.csv; one under 2 min or that was really still charging is dropped with its log
  *  - remaining time is estimated from the discharge rate of the last 60 min (linear fit)
  *  - GET /api/battery: now + estimate + sessions + samples of the current/last session
  *  - USB power is also inferred from the voltage trend: the charge pin stays low through whole charges
@@ -122,8 +123,16 @@ static void close_session(const char *reason)
     if (!s_open) return;
     s_open = false;
     int minutes = (int)(difftime(s_last, s_start) / 60);
-    ESP_LOGI(TAG, "session closed (%s): %d min, %.0f%% -> %.0f%%", reason, minutes, s_start_pct, s_last_pct);
-    if (minutes >= 2) {
+    /* A load change while charging (a touch lighting the screen) steps the voltage down like unplugging does, and the
+     * trend reports "unplugged" at once so the screen can sleep. If the voltage then never fell, it was still
+     * charging: drop the session, and its log, so it does not push the last real discharge out of log.old.csv. */
+    bool charging = strcmp(reason, "plugged") == 0 && s_last_mv >= s_start_mv;
+    ESP_LOGI(TAG, "session closed (%s%s): %d min, %.0f%% -> %.0f%%, %d -> %d mV", reason,
+             charging ? ", was charging: dropped" : "", minutes, s_start_pct, s_last_pct, s_start_mv, s_last_mv);
+    if (minutes < 2 || charging) {
+        unlink(LOG_FILE);
+        s_lines = 0;
+    } else {
         char *txt = settings_read_file(SESS_FILE, NULL);
         cJSON *arr = txt ? cJSON_Parse(txt) : NULL;
         free(txt);
@@ -161,9 +170,12 @@ static void open_session(time_t now)
     s_start_pct = s_last_pct = s_pct_f;
     s_start_mv = s_last_mv = s_mv;
     s_bri_sum = s_play_min = s_n_min = 0;
-    /* new log for the new session */
-    unlink(LOG_OLD);
-    rename(LOG_FILE, LOG_OLD);
+    /* new log for the new session; the last kept session's moves to log.old.csv (a dropped one left no log) */
+    struct stat st;
+    if (stat(LOG_FILE, &st) == 0) {
+        unlink(LOG_OLD);
+        rename(LOG_FILE, LOG_OLD);
+    }
     s_lines = 0;
     save_current();
     ESP_LOGI(TAG, "on battery: session started at %.0f%%", s_pct_f);

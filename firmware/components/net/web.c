@@ -1066,7 +1066,11 @@ esp_err_t web_start(void)
     cfg.stack_size = 8192;
     cfg.lru_purge_enable = true;
     cfg.max_open_sockets = 7;
-    cfg.recv_wait_timeout = 5; /* one server task runs every handler: a silent client holds it at most this long */
+    /* One server task runs every handler: a client that sends half a request and goes quiet (lost Wi-Fi, a phone that
+     * slept) holds everyone up this long, one such client after another (with 5 s, three of them stalled the page for
+     * 15 s). 2 s still covers a TCP retransmission or two; bodies go through web_recv(), which retries until its own
+     * deadline, so uploads over a slow link are not cut short. */
+    cfg.recv_wait_timeout = 2;
     cfg.send_wait_timeout = 10;
     esp_err_t r = httpd_start(&s_srv, &cfg);
     if (r != ESP_OK) return r;

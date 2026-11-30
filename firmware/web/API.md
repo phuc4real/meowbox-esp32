@@ -8,7 +8,7 @@ The mock in `web/mock_server.py` implements exactly this document.
 - Transport: plain HTTP on port 80 (`http://meowbox-xxxx.local` or the device IP). JSON bodies are UTF-8,
   `Content-Type: application/json`. Request bodies are at most **8 KB**, except `/api/ota` and
   `/api/notify/audio`. A body must arrive within 5 s plus 1 s per 16 KB, else `408 {"err":"timeout"}` (or the
-  connection is closed).
+  connection is closed). The request line and headers must not pause for 2 s, else the connection is closed.
 - Shapes are kept flat and short so the firmware can parse them with cJSON. Booleans are JSON `true`/`false`.
   Unknown fields are ignored, and a missing field in a `PUT` keeps its current value.
 - Success: HTTP 200 with a JSON object (`{"ok":true}` when there is nothing else to return).
@@ -555,8 +555,11 @@ another `scope` → `400 bad_value`.
 - `pct` smoothed 0–100, `mv` calibrated battery voltage (assumes a 1:2 divider), `rate` discharge %/h over the last
   60 min, `eta` estimated minutes left (`-1` unknown or charging).
 - `cur`: the running battery session (since unplugging). `sessions`: last 10 finished sessions, newest first;
-  `end` = `plugged` | `empty` | `off`; `full_h` = projected 100→0 % runtime (only when ≥ 5 % was used).
+  `end` = `plugged` | `empty` | `off`; `full_h` = projected 100→0 % runtime (only when ≥ 5 % was used). A session
+  under 2 min, or one ended by plugging in whose voltage never fell (a touch while charging looked like unplugging),
+  is not kept.
 - `pts`: up to 240 samples `[unix, pct, mv]` of the current (or last) session for a chart.
 
 ### `GET /api/battery/log.csv` (session)
-Raw per-minute log while on battery: `ts,raw,mv,pct,brightness,volume,radio`.
+Raw per-minute log while on battery: `ts,raw,mv,pct,brightness,volume,radio`. The last kept session, then the
+current one (a session that is not kept leaves no lines).

@@ -32,6 +32,8 @@ pub struct Settings {
     yt_update_btn: bool,
     yt_check: Option<Task<Option<String>>>,
     yt_update: Option<Task<Result<String, String>>>,
+    /// An install started elsewhere (the agent's first-run download, the daily check) is running.
+    yt_bg: bool,
 
     /// (version, status) of ffmpeg, read off the UI thread.
     ff: Option<(Option<String>, ffmpeg::Status)>,
@@ -56,6 +58,7 @@ impl Settings {
             yt_update_btn: false,
             yt_check: None,
             yt_update: None,
+            yt_bg: false,
             ff: None,
             ff_task: None,
             ff_installing: false,
@@ -154,13 +157,14 @@ impl Settings {
         widgets::row(ui, look, t.s_ytdlp, |ui| {
             ui.vertical(|ui| {
                 widgets::mark(ui, look, &self.yt_mark);
-                if self.yt_update.is_some() {
-                    let (d, total) = ytdlp::METER.get();
+                // only while bytes come in: before (checksums) and after (unpacking) the mark says enough
+                let (d, total) = ytdlp::METER.get();
+                if (self.yt_update.is_some() || self.yt_bg) && total > 0 {
                     widgets::progress(ui, look, d, total);
                 }
             });
             widgets::right(ui, |ui| {
-                let busy = self.yt_check.is_some() || self.yt_update.is_some();
+                let busy = self.yt_check.is_some() || self.yt_update.is_some() || self.yt_bg;
                 let label = if self.yt_update_btn { t.s_update } else { t.s_check };
                 if widgets::button_enabled(ui, look, label, !busy).clicked() {
                     if self.yt_update_btn {
@@ -318,8 +322,21 @@ impl Settings {
         if self.ff_installing && self.ff.as_ref().is_some_and(|(_, st)| !st.busy) && self.ff_task.is_none() {
             self.ff_installing = false;
         }
-        if self.install_task.is_some() || self.yt_update.is_some() {
+        // a download nobody here asked for (first run, daily check): show it, and the result once it ends
+        let bg = self.yt_update.is_none() && ytdlp::busy();
+        if bg != self.yt_bg {
+            self.yt_bg = bg;
+            if bg {
+                self.yt_mark = Mark::Wait(t.s_downloading.into());
+            } else {
+                self.yt_update_btn = false;
+                self.refresh_local(ui, core);
+            }
+        }
+        if self.install_task.is_some() || self.yt_update.is_some() || self.yt_bg {
             ui.ctx().request_repaint_after(Duration::from_millis(250)); // progress bars
+        } else if matches!(self.yt_mark, Mark::Bad(_)) {
+            ui.ctx().request_repaint_after(Duration::from_secs(1)); // not installed: notice the agent's own download
         }
         poll(&mut self.agent_task, |v| match v {
             None => self.agent_mark = Mark::Dim(t.s_no_release.into()),

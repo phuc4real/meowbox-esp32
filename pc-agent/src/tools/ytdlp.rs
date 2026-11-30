@@ -14,11 +14,16 @@ const REPO: &str = "yt-dlp/yt-dlp";
 
 /// yt-dlp processes running now (relay streams and lookups): old folders are only deleted when this is 0.
 static RUNNING: AtomicUsize = AtomicUsize::new(0);
-/// One install at a time: the agent's start-up maintenance, the tray's daily check and the Settings button can all
-/// ask at once, and they would write the same zip and folder.
 /// Bytes of the download running now.
 pub static METER: super::Meter = super::Meter::new();
+/// One install at a time: the agent's start-up maintenance, the tray's daily check and the Settings button can all
+/// ask at once, and they would write the same zip and folder.
 static UPDATING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// An install is running now (also the silent first download at agent start), for the Settings progress bar.
+pub fn busy() -> bool {
+    UPDATING.try_lock().is_err()
+}
 
 /// Held while a yt-dlp process runs.
 pub struct InUse(());
